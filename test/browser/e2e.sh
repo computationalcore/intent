@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Real-browser smoke test for intent's DOM layer (headless Chrome through agent-browser):
+# labels, choices, selection, reading, routes, typing rhythm, hover, rejection, audit trail.
+#   npm run e2e      (or: bash test/browser/e2e.sh)
+# Needs: agent-browser on PATH + python3. Own session name; a throwaway static server on
+# 127.0.0.1:8765 (test/browser/serve.py: caching off, so a kept browser profile never
+# reuses a stale module).
+set -u
+cd "$(dirname "$0")/../.."
+S="$(agent-browser session id --scope worktree --prefix ipsmoke)"
+PORT=8765
+if ss -ltn 2>/dev/null | grep -q ":$PORT "; then
+  echo "e2e: port $PORT is already in use (a stale test server?) - refusing to test the wrong tree" >&2
+  ss -ltnp 2>/dev/null | grep ":$PORT " >&2
+  exit 2
+fi
+python3 test/browser/serve.py "$PORT" >/dev/null 2>&1 &
+SRV=$!
+trap 'kill $SRV 2>/dev/null; agent-browser close --session "$S" >/dev/null 2>&1' EXIT
+sleep 0.6
+# the server must be OURS, serving THIS tree: check a marker file before trusting a single result
+echo "intent-e2e-marker" > test/browser/.marker
+marker=$(curl -s --max-time 5 "http://127.0.0.1:$PORT/test/browser/.marker")
+rm -f test/browser/.marker
+if [ "$marker" != "intent-e2e-marker" ]; then
+  echo "e2e: the server on $PORT is not serving this tree (got: ${marker:-nothing})" >&2
+  exit 2
+fi
+ab() { agent-browser "$@" --session "$S" 2>&1 | tail -1; }
+ev() { agent-browser eval --stdin --session "$S" 2>&1 | tail -1 | tr -d '\\'; }   # JSON strings come back escaped
+fails=0; n=0
+A() { n=$((n+1)); if [ "$1" = "1" ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails+1)); fi; }
+# assertion helpers: each prints 1 (pass) or 0
+TRUE() { [ "$1" = "true" ] && echo 1 || echo 0; }
+FALSE() { [ "$1" = "false" ] && echo 1 || echo 0; }
+has() { TRUE "$(ev <<JS
+(() => window.__points().some((x) => ${1}))()
+JS
+)"; }
+no() { TRUE "$(ev <<JS
+(() => !window.__points().some((x) => ${1}))()
+JS
+)"; }
+
+ab open "http://127.0.0.1:$PORT/test/browser/smoke.html" >/dev/null; ab set viewport 1280 800 >/dev/null; ab wait 500 >/dev/null
+ab errors --clear >/dev/null
+if [ "$(TRUE "$(ev <<< '(() => !!window.ip && typeof window.ip.packet === "function")()')")" != "1" ]; then
+  echo "e2e: the library did not load in the page (module error?) - nothing below would mean anything" >&2
+  ab errors >&2
+  exit 2
+fi
+
+# 1. arrival: the view itself, nothing invented yet (no pointer seen: platform unknown)
+r=$(ev <<'JS'
+(() => JSON.stringify([window.__points().slice(0, 1), ip.packet().platform, ip.packet().route, ip.prompt() === ""]))()
+JS
+)
+A "$(echo "$r" | grep -c '\[\[\["navigated","Pricing",null,null\]\],"unknown","Pricing",false\]')" "arrival: 'opened Pricing', platform unknown until a device shows itself ($r)"
+
+# 2. clicks land on names: aria-label beats the glyph; the section is the context
+ab click "button[aria-label='Choose annual plan']" >/dev/null; ab wait 200 >/dev/null
+A "$(has "x[0]==='clicked' && x[1]==='Choose annual plan' && x[2]==='Pricing'")" "click: named by aria-label, context = Pricing section"
+A "$(TRUE "$(ev <<< '(() => ip.packet().platform === "desktop")()' | tail -1)")" "platform: a real mouse click labels the device desktop"
+ab hover "h2" >/dev/null                                        # move the pointer off the button so step 9 starts clean
+
+# 3. choices
+ab click "input[value=annual]" >/dev/null; ab wait 450 >/dev/null
+A "$(has "x[0]==='changed' && x[3]==='chose Annual'")" "radio: chose Annual"
+ab select "#plan" Pro >/dev/null; ab wait 450 >/dev/null
+A "$(has "x[0]==='changed' && x[3]==='chose Pro in Plan'")" "select: chose Pro in Plan"
+ab uncheck "#renew" >/dev/null; ab wait 450 >/dev/null
+A "$(has "x[0]==='changed' && x[3]==='turned Auto-renew off'")" "checkbox: turned Auto-renew off"
+ev <<'JS' >/dev/null
+(() => { const v = document.getElementById("vol"); v.value = 60; v.dispatchEvent(new Event("input", { bubbles: true })); v.dispatchEvent(new Event("change", { bubbles: true })); })()
+JS
+ab wait 450 >/dev/null
+A "$(has "x[0]==='changed' && x[3]==='set Volume to 60'")" "range: set Volume to 60"
+
+# 4. route change through history.pushState + reading a section; the link itself is not a second point
+ab click "#faqLink" >/dev/null; ab wait 2600 >/dev/null
+A "$(has "x[0]==='navigated' && x[1]==='Faq'")" "route: opened Faq (pushState, path prettified)"
+A "$(no "x[0]==='clicked' && x[1]==='FAQ'")" "route: the link click is not recorded twice"
+A "$(has "x[0]==='read' && x[1]==='FAQ'")" "reading: FAQ section in view long enough = read"
+A "$(TRUE "$(ev <<< '(() => ip.packet().route === "Faq")()' | tail -1)")" "packet carries the current route"
+
+# 5. text selection: the span and its section
+ev <<'JS' >/dev/null
+(() => window.__select("#refund b"))()
+JS
+ab wait 400 >/dev/null
+A "$(has "x[0]==='selected' && x[1]==='refund policy' && x[2]==='FAQ'")" "selection: selected “refund policy” in FAQ"
+
+# 6. back to pricing: a revisit (away long enough), with backtrack + revisit cues; suggestions are welcome now
+ab wait 2200 >/dev/null; ab click "#pricingLink" >/dev/null; ab wait 2600 >/dev/null
+r=$(ev <<'JS'
+(() => JSON.stringify([ip.packet().points.some((x) => x.kind === "revisited" && x.label === "Pricing"), ip.readiness().cues.includes("backtrack"), ip.readiness().cues.includes("revisit"), ip.shouldSuggest()]))()
+JS
+)
+A "$(echo "$r" | grep -c 'true,true,true,true')" "revisit: went back to Pricing, read again, backtrack + revisit cues, shouldSuggest ($r)"
+
+# 7. typing rhythm: steady typing = autopilot; a pause = cue; erasing the draft = point
+ev <<'JS' >/dev/null
+(() => window.__type("#q", "how do refunds work"))()
+JS
+A "$(FALSE "$(ev <<< '(() => ip.readiness().ready)()' | tail -1)")" "typing: quiet on autopilot right after keystrokes"
+ab wait 2400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => ip.readiness().cues.includes("hesitation") && ip.shouldSuggest())()' | tail -1)")" "pause: hesitation cue once the typing stops, suggestion welcome"
+ev <<'JS' >/dev/null
+(() => window.__erase("#q"))()
+JS
+ab wait 300 >/dev/null
+A "$(has "x[0]==='edited' && x[3]==='started and erased a draft in Question'")" "draft erased: one plain point, no content"
+A "$(FALSE "$(ev <<< '(() => JSON.stringify(ip.packet()).includes("refunds work"))()' | tail -1)")" "typed content never reaches the packet"
+
+# 8. ignored fields: password and card number are invisible to the library
+ev <<'JS' >/dev/null
+(async () => { await window.__type("#pw", "hunter2"); await window.__type("#cc", "4242424242424242"); })()
+JS
+ab wait 2400 >/dev/null
+A "$(FALSE "$(ev <<< '(() => /hunter|4242/.test(JSON.stringify(ip.packet())))()' | tail -1)")" "password + card fields: nothing recorded"
+A "$(no "/Password|Card/.test(x[1])")" "password + card fields: not even as names"
+
+# 9. hover rest (desktop signal): a pointer resting on a named thing is "looked at", once per thing.
+#    By now the packet is full (12 points), so these least-telling ones are recorded and then evicted:
+#    the log shows the recording, the packet shows the cap.
+ab scrollintoview ".card" >/dev/null; ab wait 200 >/dev/null
+ab hover "button[aria-label='Choose annual plan']" >/dev/null; ab wait 1700 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="considered" && x[1]==="Choose annual plan").length === 1)()' | tail -1)")" "hover: looked at Choose annual plan, recorded once"
+ab hover "button[aria-label='Choose annual plan']" >/dev/null; ab wait 1700 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="considered" && x[1]==="Choose annual plan").length === 1)()' | tail -1)")" "hover: resting there again adds nothing"
+ab scrollintoview "#renew" >/dev/null; ab wait 200 >/dev/null
+ab hover "#renew" >/dev/null; ab wait 1700 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="considered" && x[1]==="Auto-renew"))()' | tail -1)")" "hover: resting on another named control records its own point"
+A "$(TRUE "$(ev <<< '(() => ip.packet().points.length === 12 && !ip.packet().points.some((x) => x.kind === "considered"))()' | tail -1)")" "cap: a full packet drops the hover rests before anything a person did on purpose"
+
+# 10. proposal + audit trail + Esc (a real key press)
+r=$(ev <<'JS'
+(() => { window.__s = ip.propose({ id: "refund-help", label: "Open a refund request" }); return ip.explain(window.__s); })()
+JS
+)
+A "$([ "$(echo "$r" | grep -c 'How this was picked: you ')" = "1" ] && [ "$(echo "$r" | grep -c 'selected “refund policy” in FAQ')" = "1" ] && echo 1 || echo 0)" "explain: plain trail of what was done, most telling points first ($r)"
+A "$([ "$(echo "$r" | grep -Ec '[0-9]+ ?(ms|s\b)|"p[0-9]+|seq|count|at:')" = "0" ] && echo 1 || echo 0)" "explain: no timing details, no internal ids"
+ab press Escape >/dev/null; ab wait 100 >/dev/null
+A "$(TRUE "$(ev <<< '(() => ip.propose({ id: "refund-help" }) === null)()' | tail -1)")" "Esc: rejected, never proposed again"
+
+# 11. the prompt fragment
+r=$(ev <<'JS'
+(() => ip.prompt())()
+JS
+)
+A "$([ "$(echo "$r" | grep -c 'What the user already did on this page (desktop, Pricing): opened Pricing;')" = "1" ] && echo 1 || echo 0)" "prompt: one line, device + route, chronological ($r)"
+A "$([ "$(echo "$r" | grep -c 'dismissed “Open a refund request”. Take these as given')" = "1" ] && echo 1 || echo 0)" "prompt: carries the rejection and the instruction tail"
+
+# 12. abandoned form: a touched form left by a route change
+ev <<'JS' >/dev/null
+(() => window.__type("#q", "another question"))()
+JS
+ab click "#faqLink" >/dev/null; ab wait 500 >/dev/null
+A "$(has "x[0]==='edited' && x[3]==='started the Contact form and left it unfinished'")" "form: started the Contact form and left it unfinished"
+
+# 13. destroy: collectors off, state cleared, history methods restored
+r=$(ev <<'JS'
+(() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()
+JS
+)
+A "$(echo "$r" | grep -c 'true,true,true,true')" "destroy: collectors off, state cleared, native history.pushState back ($r)"
+errs=$(ab errors)
+A "$([ -z "$errs" ] && echo 1 || echo 0)" "console: no page errors (${errs:-clean})"
+
+echo "ip smoke: $((n - fails))/$n ok"
+[ "$fails" = "0" ]

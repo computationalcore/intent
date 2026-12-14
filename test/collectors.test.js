@@ -1,0 +1,374 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createCore } from "../src/core.js";
+import { createCollectors } from "../src/collectors.js";
+import { FakePage, el, ctl } from "./fake-page.js";
+
+const setup = (collectors = {}, coreOptions = {}) => {
+  const page = new FakePage();
+  const core = createCore({ now: () => page.now(), ...coreOptions });
+  const c = createCollectors(core, page, collectors);
+  return { page, core, c };
+};
+const points = (core) => core.packet().points.map((p) => [p.kind, p.label, p.context ?? null, p.detail ?? null]);
+const cues = (core) => core.readiness().cues;
+
+/* ---------- navigation ---------- */
+
+test("navigation: arriving, moving on, and coming back (a backtrack is a cue)", () => {
+  const { page, core } = setup();
+  assert.deepEqual(points(core), [["navigated", "Home", null, null]]);
+  page.go("Pricing");
+  page.go("FAQ");
+  page.go("FAQ");                                            // same view again: nothing new
+  page.go("Pricing");
+  assert.deepEqual(points(core), [
+    ["navigated", "Home", null, null], ["navigated", "Pricing", null, null],
+    ["navigated", "FAQ", null, null], ["revisited", "Pricing", null, null],
+  ]);
+  assert.equal(core.packet().route, "Pricing");
+  assert.deepEqual(cues(core), ["backtrack"]);
+  assert.equal(core.shouldSuggest(), true);
+});
+
+test("navigation: tabs are in-page views; a return to a tab is a revisit", () => {
+  const { page, core } = setup();
+  const reviews = el(), specs = el(), body = el();
+  page.actions.set(reviews, { label: "Reviews", nav: "tab", context: "Product" });
+  page.actions.set(specs, { label: "Specs", nav: "tab", context: "Product" });
+  page.actions.set(body, null);
+  page.click(reviews);
+  page.click(reviews);
+  page.click(specs);
+  page.click(reviews);
+  page.click(body);
+  assert.deepEqual(points(core).slice(1), [
+    ["navigated", "Reviews", "Product", null], ["navigated", "Specs", "Product", null], ["revisited", "Reviews", "Product", null],
+  ]);
+  assert.deepEqual(cues(core), ["backtrack"]);
+});
+
+/* ---------- controls ---------- */
+
+test("clicks: the target's name, with its section; controls and ignored subtrees are not clicks", () => {
+  const { page, core } = setup();
+  const save = el(), icon = el(), box = el(), pw = el();
+  page.actions.set(save, { label: "Export CSV", nav: null, context: "Settings › Profile" });
+  page.actions.set(icon, { label: "Save", nav: null, context: null });
+  page.actions.set(box, { control: true, label: "Annual" });
+  page.actions.set(pw, { label: "hunter2", nav: null, context: null });
+  page.ignored.add(pw);
+  page.click(save);
+  page.click(icon);
+  page.click(icon);
+  page.click(box);
+  page.click(pw);
+  page.click(el());
+  assert.deepEqual(points(core).slice(1), [["clicked", "Export CSV", "Settings › Profile", null], ["clicked", "Save", null, null]]);
+});
+
+test("clicks: a real link is recorded only when no route change follows it", () => {
+  const { page, core } = setup();
+  const nav = el(), out = el();
+  page.actions.set(nav, { label: "FAQ", nav: null, link: true, context: null });
+  page.actions.set(out, { label: "Docs", nav: null, link: true, context: null });
+  page.click(nav);
+  page.go("Faq");                                              // the link navigated: the route says it
+  page.advance(300);
+  page.click(out);                                             // opened elsewhere: still a click
+  page.advance(299);
+  assert.deepEqual(points(core).slice(1), [["navigated", "Faq", null, null]]);
+  page.advance(1);
+  assert.deepEqual(points(core).at(-1), ["clicked", "Docs", null, null]);
+});
+
+test("choices: a select, a checkbox, a radio, a slider and a file input each become one plain sentence", () => {
+  const { page, core } = setup();
+  const sel = el(), chk = el(), radio = el(), range = el(), file = el();
+  page.controls.set(sel, ctl(sel, { type: "select", label: "Billing period", value: "Annual" }));
+  page.controls.set(chk, ctl(chk, { type: "checkbox", label: "Auto-renew", value: true }));
+  page.controls.set(radio, ctl(radio, { type: "radio", label: "Annual", value: "Annual", context: "Plan" }));
+  page.controls.set(range, ctl(range, { type: "value", label: "Volume", value: "60" }));
+  page.controls.set(file, ctl(file, { type: "file", label: "Invoice", value: null }));
+  page.input(sel); page.change(sel);                         // both events, one settle window, one point
+  page.advance(300);
+  page.input(sel); page.advance(300);                        // same value again: nothing new
+  page.change(chk); page.advance(300);
+  page.change(radio); page.advance(300);
+  page.input(range); page.input(range); page.input(range); page.advance(300);
+  page.change(file); page.advance(300);
+  page.controls.set(chk, ctl(chk, { type: "checkbox", label: "Auto-renew", value: false }));
+  page.change(chk); page.advance(300);
+  assert.deepEqual(points(core).slice(1), [
+    ["changed", "Billing period", null, "chose Annual in Billing period"],
+    ["changed", "Auto-renew", null, "turned Auto-renew on"],
+    ["changed", "Annual", null, "chose Annual"],
+    ["changed", "Volume", null, "set Volume to 60"],
+    ["changed", "Invoice", null, "attached a file in Invoice"],
+    ["changed", "Auto-renew", null, "turned Auto-renew off"],
+  ]);
+});
+
+test("text fields: filled-in is recorded on commit, as the field's name only, never its content", () => {
+  const { page, core } = setup();
+  const q = el(), secret = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Question", len: 12, filled: true }));
+  page.controls.set(secret, ctl(secret, { type: "text", label: "Card number", len: 16, filled: true }));
+  page.ignored.add(secret);
+  page.input(q);                                             // still typing: nothing
+  page.advance(300);
+  page.change(secret);
+  page.controls.set(q, ctl(q, { type: "text", label: "Question", len: 0, filled: false }));
+  page.change(q);                                            // committed empty: nothing
+  page.controls.set(q, ctl(q, { type: "text", label: "Question", len: 12, filled: true }));
+  page.change(q);
+  assert.deepEqual(points(core).slice(1), [["filled", "Question", null, null]]);
+  assert.ok(!JSON.stringify(core.packet()).includes("hunter"));
+});
+
+test("selection: the span and its section, debounced; nothing for ignored or empty selections", () => {
+  const { page, core } = setup();
+  const inFaq = el(), inSecret = el();
+  page.sectionLabels.set(inFaq, "FAQ");
+  page.ignored.add(inSecret);
+  page.sel = { text: "refund policy", container: inFaq, context: "FAQ" };
+  page.fire("selectionchange");
+  page.fire("selectionchange");
+  page.advance(250);
+  page.sel = { text: "card 4242", container: inSecret, context: null };
+  page.fire("selectionchange"); page.advance(250);
+  page.sel = null;
+  page.fire("selectionchange"); page.advance(250);
+  assert.deepEqual(points(core).slice(1), [["selected", "refund policy", "FAQ", null]]);
+});
+
+/* ---------- reading ---------- */
+
+test("reading: a section in view long enough is read; leaving and returning is a revisit", () => {
+  const { page, core } = setup();
+  const refunds = el(), billing = el();
+  page.sectionList.push({ el: refunds, label: "Refunds", context: "FAQ" }, { el: billing, label: "Billing", context: "FAQ" });
+  page.go("FAQ");                                             // sections are scanned on start and on every route change
+  page.show(refunds, true);
+  page.advance(1500);
+  assert.deepEqual(points(core).at(-1), ["read", "Refunds", "FAQ", null]);
+  page.show(refunds, false);
+  page.advance(2000);
+  page.show(refunds, true);                                   // back too soon: not a revisit
+  page.advance(1500);
+  assert.equal(points(core).filter((p) => p[0] === "revisited").length, 0);
+  page.show(refunds, false);
+  page.advance(4000);
+  page.show(refunds, true);
+  page.advance(1500);
+  assert.deepEqual(points(core).at(-1), ["revisited", "Refunds", "FAQ", null]);
+  assert.deepEqual(cues(core), ["revisit"]);
+});
+
+test("reading: the section list is rescanned on route change", () => {
+  const { page, core } = setup();
+  page.sectionList.push({ el: el(), label: "Only later", context: null });
+  page.go("Elsewhere");
+  const late = page.sectionList[0].el;
+  page.show(late, true);
+  page.advance(1500);
+  assert.deepEqual(points(core).at(-1), ["read", "Only later", null, null]);
+});
+
+/* ---------- edits (rhythm only) ---------- */
+
+const typing = (page, field, n, gap = 100) => { for (let i = 0; i < n; i++) { page.key(field, "a"); page.advance(gap); } };
+
+test("edits: steady typing is autopilot (never suggest); a pause is a cue; leaving the field ends it", () => {
+  const { page, core } = setup();
+  const q = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Question" }));
+  page.active = q;
+  typing(page, q, 6);
+  assert.deepEqual(cues(core), []);
+  assert.equal(core.shouldSuggest(), false);
+  page.advance(2000);
+  assert.deepEqual(cues(core), ["hesitation"]);
+  assert.equal(core.shouldSuggest(), true);
+  page.key(q, "a");                                           // typing resumes: hands on autopilot again
+  page.advance(250);
+  assert.equal(core.shouldSuggest(), false);
+  page.advance(2000);
+  assert.deepEqual(cues(core), ["hesitation"]);
+  page.fire("focusout", { target: q });
+  assert.deepEqual(cues(core), []);
+  page.active = null;
+  page.advance(3000);
+  assert.deepEqual(cues(core), []);
+});
+
+test("edits: three quick deletions are a correction; undo is its own cue; nothing is recorded for ignored fields", () => {
+  const { page, core } = setup();
+  const q = el(), pw = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Question" }));
+  page.controls.set(pw, ctl(pw, { type: "text", label: "Password" }));
+  page.ignored.add(pw);
+  typing(page, q, 4);
+  page.key(q, "Backspace"); page.advance(100);
+  page.key(q, "Backspace"); page.advance(100);
+  assert.deepEqual(cues(core), []);
+  page.key(q, "Backspace");
+  assert.deepEqual(cues(core), ["correction"]);
+  page.key(q, "z", { ctrl: true });
+  assert.deepEqual(cues(core), ["correction", "undo"]);
+  typing(page, pw, 4);
+  page.key(pw, "Backspace"); page.key(pw, "Backspace"); page.key(pw, "Backspace");
+  page.key(pw, "z", { meta: true });
+  page.advance(2000);
+  assert.deepEqual(cues(core), ["correction", "undo"]);
+  assert.deepEqual(points(core).slice(1), []);
+});
+
+test("edits: a draft written and erased is a point; deleting text that was already there is not", () => {
+  const { page, core } = setup();
+  const q = el(), note = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Question" }));
+  page.controls.set(note, ctl(note, { type: "text", label: "Note", len: 20, filled: true }));
+  typing(page, q, 10, 0);
+  page.controls.set(q, ctl(q, { type: "text", label: "Question", len: 10, filled: true }));
+  page.input(q);
+  page.controls.set(q, ctl(q, { type: "text", label: "Question", len: 0, filled: false }));
+  page.input(q);
+  page.input(note);                                          // never typed in, then emptied: not a draft
+  page.controls.set(note, ctl(note, { type: "text", label: "Note", len: 0, filled: false }));
+  page.input(note);
+  assert.deepEqual(points(core).slice(1), [["edited", "Question", null, "started and erased a draft in Question"]]);
+  assert.deepEqual(cues(core), ["erased"]);
+});
+
+test("edits: a form touched and left behind by a page change is unfinished; a submitted one is not", () => {
+  const { page, core } = setup();
+  const email = el(), contact = el(), other = el();
+  page.controls.set(email, ctl(email, { type: "text", label: "Email" }));
+  page.controls.set(other, ctl(other, { type: "text", label: "Notes" }));
+  page.forms.set(email, contact);
+  page.formLabels.set(contact, "Contact");
+  const anon = el();
+  page.forms.set(other, anon);
+  page.input(email);
+  page.go("Pricing");
+  assert.deepEqual(points(core).at(-2), ["edited", "Contact", null, "started the Contact form and left it unfinished"], "left behind, then the page change");
+  page.input(email);
+  page.fire("submit", { target: contact });
+  page.go("Home");
+  assert.equal(points(core).filter((p) => p[3]?.includes("Contact")).length, 1);
+  page.input(other);
+  page.go("Pricing");
+  assert.deepEqual(points(core).at(-2), ["edited", "form", null, "started a form and left it unfinished"]);
+});
+
+test("esc: rejects the suggestion on the table, and only then", () => {
+  const { page, core } = setup();
+  page.key(el(), "Escape");
+  assert.deepEqual(core.packet().resolved, []);
+  core.propose({ id: "annual", label: "Switch to annual billing" });
+  page.key(el(), "Escape");
+  assert.deepEqual(core.packet().resolved, [{ outcome: "rejected", label: "Switch to annual billing" }]);
+  assert.equal(core.propose({ id: "annual" }), null);
+});
+
+/* ---------- pointer (opt-in, desktop only) ---------- */
+
+test("pointer: off by default; when on, a rest on a nameable target is 'looked at', once per target; touch is ignored", () => {
+  const off = setup();
+  off.page.hovers.set(off.page.lastTarget = el(), { label: "Annual plan", context: "Pricing" });
+  off.page.fire("pointermove", { target: off.page.lastTarget, pointerType: "mouse", hover: true });
+  off.page.advance(2000);
+  assert.equal(off.core.packet().points.length, 1);
+
+  const { page, core } = setup({ pointer: true });
+  const card = el(), blank = el();
+  page.hovers.set(card, { label: "Annual plan", context: "Pricing" });
+  page.fire("pointermove", { target: card, pointerType: "mouse", hover: true });
+  page.advance(500);
+  page.fire("pointermove", { target: card, pointerType: "mouse", hover: true });   // still resting there
+  page.advance(800);                                         // ticks land every 250 ms: the dwell completes at 1250
+  assert.deepEqual(points(core).at(-1), ["considered", "Annual plan", "Pricing", null]);
+  page.fire("pointermove", { target: card, pointerType: "mouse", hover: true });
+  page.advance(2000);
+  assert.equal(points(core).filter((p) => p[0] === "considered").length, 1);
+  page.fire("pointermove", { target: blank, pointerType: "mouse", hover: true });
+  page.advance(2000);
+  page.fire("pointermove", { target: card, pointerType: "touch", hover: false });
+  page.advance(5000);
+  assert.equal(points(core).filter((p) => p[0] === "considered").length, 1);
+});
+
+/* ---------- platform, visibility, lifecycle ---------- */
+
+test("platform: reported from what the device has shown; a hint until then", () => {
+  const { page, core } = setup();
+  assert.equal(core.packet().platform, "unknown", "no events yet and no pointer seen: nothing inferred");
+  page.click(el(), { pointerType: "touch" });
+  assert.equal(core.packet().platform, "touch");
+  page.click(el(), { pointerType: "mouse" });
+  assert.equal(core.packet().platform, "hybrid");
+  const desktop = setup();
+  desktop.page.click(el(), { pointerType: "pen" });
+  assert.equal(desktop.core.packet().platform, "desktop");
+});
+
+test("platform hint: used only to label the device, never to invent a signal", () => {
+  const { page, core } = setup({ pointer: true });
+  page.hint = "touch";
+  page.fire("pointermove", { target: el(), pointerType: "touch", hover: false });
+  page.advance(3000);
+  assert.equal(core.packet().platform, "touch");
+  assert.deepEqual(points(core), [["navigated", "Home", null, null]]);
+});
+
+test("visibility: no suggestions while the tab is hidden", () => {
+  const { page, core } = setup();
+  core.addCue("backtrack");
+  page.visible = false;
+  page.advance(250);
+  assert.equal(core.shouldSuggest(), false);
+  page.visible = true;
+  page.advance(250);
+  assert.equal(core.shouldSuggest(), true);
+});
+
+test("stop: detaches every listener and timer", () => {
+  const { page, core, c } = setup();
+  c.stop();
+  assert.equal(page.interval, null);
+  const before = JSON.stringify(core.packet());
+  page.go("Pricing");
+  page.click(el(), { pointerType: "mouse" });
+  page.advance(5000);
+  assert.equal(JSON.stringify(core.packet()), before);
+});
+
+test("collectors can be switched off individually", () => {
+  const { page, core } = setup({ navigation: false, controls: false, reading: false, edits: false });
+  const q = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Question" }));
+  page.active = q;
+  typing(page, q, 5);
+  page.advance(3000);
+  page.go("Pricing");
+  page.sectionList.push({ el: q, label: "X", context: null });
+  page.click(q, { pointerType: "mouse" });
+  assert.deepEqual(points(core), []);
+  assert.equal(core.packet().route, "Pricing", "the route label is still kept for the prompt header");
+});
+
+test("end to end through the collectors: the prompt and the audit trail of a suggestion", () => {
+  const { page, core } = setup();
+  const tab = el(), span = el();
+  page.actions.set(tab, { label: "Refunds", nav: "tab", context: "FAQ" });
+  page.sectionLabels.set(span, "FAQ");
+  page.click(tab);
+  page.sel = { text: "refund policy", container: span, context: null };
+  page.fire("selectionchange"); page.advance(250);
+  const s = core.propose({ id: "refund-help", label: "Open a refund request" });
+  assert.equal(core.explain(s), "How this was picked: you opened Home, opened Refunds in FAQ, and selected “refund policy” in FAQ.");
+  assert.equal(core.prompt(),
+    "What the user already did on this page (desktop, Home): opened Home; opened Refunds in FAQ; selected “refund policy” in FAQ. " +
+    "Take these as given; do not ask about them again.");
+});

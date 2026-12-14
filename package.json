@@ -1,0 +1,40 @@
+{
+  "name": "intent",
+  "version": "0.1.0",
+  "description": "Zero-dep implicit prompt library for intent management",
+  "type": "module",
+  "private": true,
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "API.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "e2e": "bash test/browser/e2e.sh",
+    "size": "node scripts/size.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/jbvsmo/intent.git"
+  },
+  "homepage": "https://github.com/jbvsmo/intent#readme",
+  "bugs": {
+    "url": "https://github.com/jbvsmo/intent/issues"
+  },
+  "keywords": [
+    "intent",
+    "implicit-prompt",
+    "context-packet",
+    "mixed-initiative",
+    "audit-trail",
+    "browser",
+    "zero-dependency"
+  ]
+}

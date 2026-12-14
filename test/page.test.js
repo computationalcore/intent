@@ -1,0 +1,347 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SEL, isIgnored, labelOf, sectionOf, sectionLabel, controlOf, actionTarget, sectionsOf,
+  hoverTarget, routeLabel, selectionOf, createPage,
+} from "../src/page.js";
+
+/* ---------- a very small DOM: just enough surface for page.js ---------- */
+
+class Text { constructor(v) { this.nodeType = 3; this.nodeValue = v; this.parentNode = null; } }
+class El {
+  constructor(tag, attrs = {}, children = [], props = {}) {
+    this.nodeType = 1;
+    this.tagName = tag.toUpperCase();
+    this.attrs = { ...attrs };
+    this.childNodes = [];
+    this.parentNode = null;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(this.tagName)) {
+      this.value = "value" in props ? props.value : "value" in attrs ? String(attrs.value) : "";
+      this.checked = "checked" in props ? props.checked : "checked" in attrs;
+    }
+    Object.assign(this, props);
+    for (const c of children) this.append(c);
+  }
+  append(c) { c.parentNode = this; this.childNodes.push(c); return this; }
+  getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n) ? String(this.attrs[n]) : null; }
+  get parentElement() { return this.parentNode; }
+  hasAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n); }
+  get textContent() { return this.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join(""); }
+  get root() { let e = this; while (e.parentNode) e = e.parentNode; return e; }
+  matches(sel) { return matches(this, sel); }
+  closest(sel) { let e = this; while (e) { if (matches(e, sel)) return e; e = e.parentNode; } return null; }
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (n) => { for (const c of n.childNodes) if (c.nodeType === 1) { if (matches(c, sel)) out.push(c); walk(c); } };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  get labels() {
+    const wrap = this.closest("label");
+    if (wrap) return [wrap];
+    const id = this.getAttribute("id");
+    const forMe = id ? this.root.querySelectorAll("label").filter((l) => l.getAttribute("for") === id) : [];
+    return forMe;
+  }
+}
+const text = (v) => new Text(v);
+const h = (tag, attrs, ...children) => new El(tag, attrs, children.flat());
+const doc = (root) => ({ getElementById: (id) => root.querySelectorAll("[id]").find((e) => e.getAttribute("id") === id) || null });
+
+/* selector matching: tag, #id, .class, [attr], [attr=v], [attr^=v], [attr*=v], [attr$=v], " i", descendant combinator */
+const COMPOUND = /([a-zA-Z][\w-]*)|\.([\w-]+)|#([\w-]+)|\[([\w:-]+)(?:([%^$*]?=)"?([^"\]]*?)"?( i)?)?\]/g;
+function compound(el, s) {
+  COMPOUND.lastIndex = 0;
+  let m, end = 0;
+  while ((m = COMPOUND.exec(s))) {
+    if (m.index !== end) throw new Error("unsupported selector: " + s);
+    end = COMPOUND.lastIndex;
+    if (m[1]) { if (el.tagName !== m[1].toUpperCase()) return false; }
+    else if (m[2]) { if (!String(el.attrs.class || "").split(/\s+/).includes(m[2])) return false; }
+    else if (m[3]) { if (el.attrs.id !== m[3]) return false; }
+    else {
+      const [, , , , name, op, val, flag] = m;
+      if (!Object.prototype.hasOwnProperty.call(el.attrs, name)) return false;
+      if (!op) continue;
+      let a = String(el.attrs[name]), v = val ?? "";
+      if (flag) { a = a.toLowerCase(); v = v.toLowerCase(); }
+      if ((op === "=" && a !== v) || (op === "^=" && !a.startsWith(v)) || (op === "*=" && !a.includes(v)) || (op === "$=" && !a.endsWith(v))) return false;
+    }
+  }
+  return true;
+}
+function matches(el, selectorList) {
+  return selectorList.split(",").some((chain) => {
+    const parts = chain.trim().split(/\s+(?![^\[]*\])/g);
+    if (!compound(el, parts.pop())) return false;
+    let e = el.parentNode;
+    while (parts.length && e) { if (compound(e, parts[parts.length - 1])) parts.pop(); e = e.parentNode; }
+    return parts.length === 0;
+  });
+}
+
+/* ---------- the selectors used by the library, checked against the spec they encode ---------- */
+
+test("ignore: password, payment and opted-out subtrees are never read", () => {
+  const pw = h("input", { type: "password" });
+  const cc = h("input", { autocomplete: "cc-number" });
+  const cvv = h("input", { name: "User_CVV" });
+  const ssn = h("input", { name: "ssn-last" });
+  const box = h("div", { "data-signal-ignore": "" }, h("textarea", {}));
+  assert.equal(isIgnored(pw), true);
+  assert.equal(isIgnored(cc), true);
+  assert.equal(isIgnored(cvv), true);
+  assert.equal(isIgnored(ssn), true);
+  assert.equal(isIgnored(box.childNodes[0]), true);
+  assert.equal(isIgnored(h("input", { type: "text", name: "question" })), false);
+  assert.equal(isIgnored(h("input", { type: "checkbox" })), false);
+  assert.equal(isIgnored(null), false);
+  assert.ok(!SEL.ignore.includes("[name*=\"card\""), "no guesswork on field names beyond the unambiguous ones");
+});
+
+test("label: explicit names first, then what a thing says, then what it is called", () => {
+  assert.equal(labelOf(h("button", { "data-signal": "Export CSV" }, text("svg"))), "Export CSV");
+  assert.equal(labelOf(h("button", { "aria-label": "Close" }, text("×"))), "Close");
+  const root = h("div", {}, h("span", { id: "a" }, text("Billing")), h("span", { id: "b" }, text("period")));
+  assert.equal(labelOf(h("select", { "aria-labelledby": "a   b" }), doc(root)), "Billing period");
+  assert.equal(labelOf(h("button", {}, text("  Save  "), h("span", {}, text(" draft ")))), "Save draft");
+  assert.equal(labelOf(h("button", {}, h("img", { alt: "Delete item" }))), "Delete item");
+  assert.equal(labelOf(h("button", { title: "More options" })), "More options");
+  assert.equal(labelOf(h("input", { type: "text", placeholder: "Search orders" })), "Search orders");
+  assert.equal(labelOf(h("input", { type: "text", name: "qty" })), "qty");
+  assert.equal(labelOf(h("button")), "");
+  const card = h("article", { "data-signal": "Annual plan" }, h("button", {}, h("i")));
+  assert.equal(labelOf(card.childNodes[0]), "Annual plan", "an unnamed icon inside a named card lands on the card");
+  assert.equal(labelOf(h("div")), "");
+  assert.equal(labelOf(new Text("x")), "");
+});
+
+test("label: form controls take their <label>, without the options or default text inside it", () => {
+  const wrap = h("label", {}, text("Country "), h("select", {}, h("option", {}, text("Brazil")), h("option", {}, text("Canada"))));
+  assert.equal(labelOf(wrap.childNodes[1]), "Country");
+  const root = h("form", {}, h("label", { for: "mail" }, text("Work "), h("b", {}, text("email"))), h("input", { id: "mail", type: "email" }));
+  assert.equal(labelOf(root.childNodes[1]), "Work email");
+  assert.equal(labelOf(h("input", { type: "submit", value: "Send" })), "Send");
+  assert.equal(labelOf(h("textarea", {}, text("Type here")), doc(root)), "Type here", "only reachable as a last resort for a bare textarea");
+});
+
+test("sections: named by heading, data-signal or aria-label; unnamed ones are not watched", () => {
+  const root = h("main", {},
+    h("section", { id: "faq" }, h("h2", {}, text(" FAQ ")), h("p", {}, text("x"), h("b", { id: "refund" }, text("Refund policy"))),
+      h("section", {}, h("h3", {}, text("Refund policy")))),
+    h("section", { "data-signal": "Pricing", "data-signal-section": "" }, h("h2", {}, text("Prices"))),
+    h("article", { "data-signal-section": "Shipping" }, h("p", {}, text("y"))),
+    h("section", {}, h("p", {}, text("no name"))),
+  );
+  const d = doc(root);
+  const [faq, pricing, shipping, unnamed] = root.childNodes;
+  assert.equal(sectionLabel(faq), "FAQ");
+  assert.equal(sectionLabel(pricing), "Pricing");
+  assert.equal(sectionLabel(shipping), "Shipping");
+  assert.equal(sectionLabel(unnamed), "");
+  assert.deepEqual(sectionsOf({ querySelectorAll: (sel) => root.querySelectorAll(sel) }).map((s) => [s.label, s.context]),
+    [["FAQ", null], ["Refund policy", "FAQ"], ["Pricing", null], ["Shipping", null]], "a section's context is the section around it");
+  assert.equal(sectionOf(faq.childNodes[1].childNodes[1], d), "FAQ");
+  assert.equal(sectionOf(h("p")), null);
+  const card = h("div", { "data-signal": "Order #42" }, h("button", {}, text("Retry")));
+  assert.equal(sectionOf(card.childNodes[0], d), "Order #42");
+});
+
+test("control: types and values, text fields report length only", () => {
+  const root = h("form", { "aria-label": "Checkout" },
+    h("label", {}, text("Billing period "), h("select", {}, h("option", {}, text("Monthly")), h("option", {}, text("Annual")))),
+    h("label", {}, text("Auto-renew "), h("input", { type: "checkbox", checked: true })),
+    h("fieldset", {}, h("legend", {}, text("Plan")), h("label", {}, text("Annual "), h("input", { type: "radio", name: "plan" }))),
+    h("label", {}, text("Volume "), h("input", { type: "range", value: "60" })),
+    h("label", {}, text("When "), h("input", { type: "date", value: "2026-12-20" })),
+    h("label", {}, text("Question "), h("textarea"), text("")),
+    h("label", {}, text("Email "), h("input", { type: "email", value: "me@example.com" })),
+    h("label", {}, text("Invoice "), h("input", { type: "file" })),
+    h("div", { role: "switch", "aria-checked": "true", "aria-label": "Dark mode" }),
+    h("div", { role: "slider", "aria-valuetext": "Three", "aria-label": "Items per row" }),
+    h("div", { role: "textbox", "aria-label": "Notes" }, text("hello")),
+    h("input", { type: "hidden", value: "csrf" }),
+    h("input", { type: "submit", value: "Send" }),
+  );
+  const d = doc(root);
+  const [billing, renew, plan, volume, when, question, email, invoice, dark, items, notes, hidden, send] = root.childNodes;
+  const select = billing.childNodes[1];
+  Object.defineProperty(select, "selectedOptions", { get: () => [select.querySelectorAll("option")[1]] });
+  const c = (x) => controlOf(x, d);
+  assert.deepEqual([c(select).type, c(select).label, c(select).value], ["select", "Billing period", "Annual"]);
+  assert.deepEqual([c(renew.childNodes[1]).value], [true]);
+  assert.deepEqual([c(plan.childNodes[1].childNodes[1]).type, c(plan.childNodes[1].childNodes[1]).label, c(plan.childNodes[1].childNodes[1]).context], ["radio", "Annual", "Plan"]);
+  assert.deepEqual([c(volume.childNodes[1]).value, c(when.childNodes[1]).value], ["60", "2026-12-20"]);
+  assert.deepEqual([c(question.childNodes[1]).len, c(question.childNodes[1]).filled], [0, false]);
+  assert.deepEqual([c(email.childNodes[1]).len, c(email.childNodes[1]).filled, c(email.childNodes[1]).value], [14, true, null], "length yes, content never");
+  assert.equal(c(invoice.childNodes[1]).type, "file");
+  assert.deepEqual([c(dark).type, c(dark).value, c(dark).label], ["checkbox", true, "Dark mode"]);
+  assert.deepEqual([c(items).type, c(items).value], ["value", "Three"]);
+  assert.deepEqual([c(notes).type, c(notes).len], ["text", 5]);
+  assert.equal(c(hidden), null);
+  assert.equal(c(send), null, "a submit button is an action, not a control");
+  assert.equal(c(root), null);
+  assert.equal(controlOf(h("input", { type: "color", value: "#ff0000" })).type, "value");
+  assert.equal(controlOf(h("input", { type: "number", value: "3" })).type, "value");
+});
+
+test("action: what a click landed on, and whether it changed the view", () => {
+  const root = h("main", {},
+    h("div", { role: "tablist", "aria-label": "Product" }, h("div", { role: "tab" }, text("Reviews")), h("div", { role: "tab" }, text("Specs"))),
+    h("section", { id: "faq" }, h("h2", {}, text("Refunds")), h("p", {}, text("x"))),
+    h("a", { href: "#faq" }, text("jump")),
+    h("a", { href: "https://example.com" }, text("away")),
+    h("button", { "data-signal-nav": "" }, text("Step 2")),
+    h("button", { "data-signal": "Export CSV", title: "ignored when the name is explicit" }, h("span", {}, text("csv"))),
+    h("button", {}, h("i")),
+    h("input", { type: "submit", value: "Send" }),
+    h("input", { type: "checkbox", "data-signal": "Auto-renew" }),
+    h("div", {}, text("plain")),
+  );
+  const d = doc(root);
+  const [tabs, faqSection, anchor, away, step2, exportBtn, unnamed, send, checkbox, plain] = root.childNodes;
+  assert.deepEqual(actionTarget(tabs.childNodes[0], d), { label: "Reviews", nav: "tab", context: "Product" });
+  assert.deepEqual(actionTarget(anchor, d), { label: "Refunds", nav: "anchor", context: null }, "named after the heading it jumps to");
+  Object.defineProperty(anchor, "ownerDocument", { value: { location: { pathname: "/support" } }, configurable: true });
+  assert.equal(actionTarget(anchor, d).label, "Support › Refunds", "named like the route it produces, so both records merge");
+  assert.deepEqual(actionTarget(away, d), { label: "away", nav: null, context: null, link: true }, "a real link waits for its route change");
+  assert.deepEqual(actionTarget(step2, d), { label: "Step 2", nav: "view", context: null });   // not a link: no `link` flag
+  assert.deepEqual(actionTarget(exportBtn.childNodes[0], d), { label: "Export CSV", nav: null, context: null }, "a span inside a button resolves to the button");
+  assert.equal(actionTarget(unnamed, d), null);
+  assert.deepEqual(actionTarget(send, d), { label: "Send", nav: null, context: null }, "a submit button is a click");
+  assert.deepEqual(actionTarget(checkbox, d), { control: true }, "a named checkbox is left to its change event");
+  assert.equal(actionTarget(faqSection.childNodes[1], d), null, "a click on nothing in particular inside a section is not a click on the section");
+  assert.equal(actionTarget(plain, d), null);
+  assert.equal(actionTarget(null, d), null);
+});
+
+test("route: paths and hashes become plain names", () => {
+  assert.equal(routeLabel("/", ""), "Home");
+  assert.equal(routeLabel("/docs/getting-started", ""), "Docs › Getting started");
+  assert.equal(routeLabel("/docs", "#/settings/billing"), "Docs › Settings › Billing");
+  assert.equal(routeLabel("/pricing", "#annual"), "Pricing › Annual");
+  assert.equal(routeLabel("/a%20b/c-d", ""), "A b › C d");
+  assert.equal(routeLabel("/test/browser/smoke.html", ""), "Test › Browser", "a trailing file name is not a place");
+  assert.equal(routeLabel("/docs/index.html", "#intro"), "Docs › Intro");
+  const root = h("main", {}, h("section", { id: "refunds" }, h("h3", {}, text("Refund policy"))));
+  assert.equal(routeLabel("/faq", "#refunds", doc(root)), "Faq › Refund policy");
+  assert.equal(routeLabel("", ""), "Home");
+});
+
+test("selection: a real span with its section; stray marks and select-all are nothing", () => {
+  const root = h("section", {}, h("h2", {}, text("FAQ")), h("p", {}, text("Our "), h("b", {}, text("refund policy")), text(" applies.")));
+  const win = (sel) => ({ getSelection: () => sel, document: doc(root) });
+  const ok = { isCollapsed: false, rangeCount: 1, toString: () => "  refund\n\tpolicy ", getRangeAt: () => ({ commonAncestorContainer: root.childNodes[1].childNodes[1] }) };
+  assert.deepEqual(selectionOf(win(ok)), { text: "refund policy", container: root.childNodes[1].childNodes[1], context: "FAQ" });
+  assert.equal(selectionOf(win({ ...ok, isCollapsed: true })), null);
+  assert.equal(selectionOf(win({ ...ok, toString: () => "x" })), null);
+  assert.equal(selectionOf(win({ ...ok, toString: () => "word ".repeat(100) })), null);
+  assert.equal(selectionOf({}), null);
+});
+
+test("hover: the nameable thing under a resting pointer", () => {
+  const root = h("section", { "data-signal": "Pricing" }, h("a", { href: "/x" }, h("span", {}, text("Buy"))), h("div", {}, text("plain")), h("div", {}, h("i")));
+  const d = doc(root);
+  assert.deepEqual(hoverTarget(root.childNodes[0].childNodes[0], d), { label: "Buy", context: "Pricing" });
+  assert.deepEqual(hoverTarget(root.childNodes[1], d), { label: "Pricing", context: null }, "the section under the pointer, not the section twice");
+  assert.equal(hoverTarget(h("div"), d), null);
+  assert.equal(hoverTarget(null, d), null);
+});
+
+/* ---------- createPage: the glue to a real window ---------- */
+
+function fakeWindowDoc() {
+  const listeners = new Map();
+  const winListeners = new Map();
+  const doc = {
+    location: { pathname: "/", hash: "" },
+    visibilityState: "visible",
+    activeElement: null,
+    addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); },
+    removeEventListener: (t, fn) => listeners.get(t)?.delete(fn),
+    dispatch: (t, e) => { for (const fn of listeners.get(t) || []) fn(e); },
+    querySelectorAll: () => [],
+  };
+  const timers = [];
+  const media = { "(any-pointer: coarse)": false, "(hover: hover)": true, "(pointer: fine)": true };
+  const ioInstances = [];
+  class IO { constructor(cb) { this.cb = cb; this.watched = new Set(); ioInstances.push(this); } observe(el) { this.watched.add(el); } unobserve(el) { this.watched.delete(el); } disconnect() { this.watched.clear(); } }
+  const win = {
+    document: doc, performance: { now: () => 42 },
+    history: {
+      pushState: (s, t, url) => { [doc.location.pathname, doc.location.hash = ""] = url.split("#"); },
+      replaceState: (s, t, url) => { [doc.location.pathname, doc.location.hash = ""] = url.split("#"); },
+    },
+    addEventListener: (t, fn) => { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(fn); },
+    removeEventListener: (t, fn) => winListeners.get(t)?.delete(fn),
+    dispatch: (t) => { for (const fn of winListeners.get(t) || []) fn(); },
+    setInterval: (fn, ms) => { const x = { fn, ms, on: true }; timers.push(x); return x; },
+    clearInterval: (x) => { x.on = false; },
+    setTimeout: (fn, ms) => { const x = { fn, ms, on: true }; timers.push(x); return x; },
+    clearTimeout: (x) => { x.on = false; },
+    matchMedia: (q) => ({ matches: !!media[q] }),
+    IntersectionObserver: IO,
+  };
+  return { win, doc, timers, ioInstances, media, fireTicks: () => { for (const x of timers) if (x.on) x.fn(); } };
+}
+
+test("createPage: events are normalized and detach cleanly", () => {
+  const { win, doc } = fakeWindowDoc();
+  const page = createPage(win, doc);
+  const seen = [];
+  const off = page.on("click", (e) => seen.push(e));
+  const target = {};
+  doc.dispatch("click", { type: "click", target, ctrlKey: true, pointerType: "touch" });
+  off();
+  doc.dispatch("click", { type: "click", target });
+  assert.deepEqual(seen, [{ type: "click", target, key: undefined, ctrl: true, meta: false, alt: false, pointerType: "touch", inputType: undefined, hover: false }]);
+  assert.equal(page.now(), 42);
+  assert.equal(page.isVisible(), true);
+  assert.equal(page.platformHint(), "desktop");
+  page.destroy();
+});
+
+test("createPage: route changes are caught from history calls, hash events and the poll, once each; history is restored", () => {
+  const { win, doc, fireTicks } = fakeWindowDoc();
+  const origPush = win.history.pushState, origReplace = win.history.replaceState;
+  const page = createPage(win, doc);
+  assert.notEqual(win.history.pushState, origPush);
+  const seen = [];
+  page.onRoute((k) => seen.push(k));
+  win.history.pushState({}, "", "/pricing");
+  win.history.replaceState({}, "", "/pricing");                 // same address: silent
+  doc.location.hash = "#faq";
+  win.dispatch("hashchange");
+  win.dispatch("popstate");
+  doc.location.pathname = "/elsewhere";                         // a framework that kept the original methods
+  fireTicks();
+  fireTicks();
+  page.destroy();
+  assert.deepEqual(seen, ["/pricing", "/pricing#faq", "/elsewhere#faq"], "the hash follows the pathname until it changes");
+  assert.equal(win.history.pushState, origPush, "original method back in place");
+  assert.equal(win.history.replaceState, origReplace);
+  doc.location.pathname = "/after-destroy";
+  fireTicks();
+  assert.equal(seen.length, 3, "nothing left running");
+});
+
+test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {
+  const { win, doc, ioInstances } = fakeWindowDoc();
+  const page = createPage(win, doc);
+  const a = {}, b = {};
+  const seenA = [], seenB = [];
+  const stopA = page.observe(a, (v) => seenA.push(v));
+  page.observe(b, (v) => seenB.push(v));
+  assert.equal(ioInstances.length, 1);
+  assert.deepEqual([...ioInstances[0].watched], [a, b]);
+  ioInstances[0].cb([{ target: a, isIntersecting: true }, { target: b, isIntersecting: false }]);
+  stopA();
+  ioInstances[0].cb([{ target: a, isIntersecting: false }, { target: b, isIntersecting: true }]);
+  assert.deepEqual([seenA, seenB], [[true], [false, true]]);
+  assert.deepEqual([...ioInstances[0].watched], [b]);
+  doc.visibilityState = "hidden";
+  assert.equal(page.isVisible(), false);
+  page.destroy();
+  assert.deepEqual([...ioInstances[0].watched], []);
+});

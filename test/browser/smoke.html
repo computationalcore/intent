@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>intent smoke page</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui; color: #222; }
+  header { position: sticky; top: 0; background: #eee; padding: 8px 16px; border-bottom: 1px solid #ccc; }
+  section { min-height: 1100px; padding: 16px; }
+  fieldset { margin: 12px 0; }
+  label { display: block; margin: 6px 0; }
+  .card { border: 1px solid #999; padding: 12px; width: 260px; margin: 12px 0; }
+  #out { position: fixed; bottom: 0; right: 0; background: #111; color: #eee; font: 12px monospace; padding: 6px; max-width: 60vw; white-space: pre-wrap; pointer-events: none; }
+</style>
+<header><a href="/faq" id="faqLink">FAQ</a> · <a href="/pricing" id="pricingLink">Pricing</a></header>
+<main>
+  <section id="pricing">
+    <h2>Pricing</h2>
+    <fieldset><legend>Billing period</legend>
+      <label><input type="radio" name="period" value="monthly"> Monthly</label>
+      <label><input type="radio" name="period" value="annual"> Annual</label>
+    </fieldset>
+    <label for="plan">Plan <select id="plan"><option>Basic</option><option>Pro</option></select></label>
+    <label><input type="checkbox" id="renew" checked> Auto-renew</label>
+    <label>Volume <input type="range" id="vol" min="0" max="100" value="20"></label>
+    <div class="card" data-signal="Annual plan"><h3>Annual plan</h3><button aria-label="Choose annual plan">✓</button></div>
+    <form aria-label="Contact" id="contact">
+      <label>Question <textarea id="q" rows="3"></textarea></label>
+      <label>Password <input type="password" id="pw" autocomplete="new-password"></label>
+      <label>Card number <input id="cc" autocomplete="cc-number" inputmode="numeric"></label>
+      <button type="submit" data-signal="Send question">Send</button>
+    </form>
+  </section>
+  <section id="faq">
+    <h2>FAQ</h2>
+    <p id="refund">Our <b>refund policy</b> takes five days.</p>
+  </section>
+</main>
+<div id="out"></div>
+<script type="module">
+  import { createImplicitPrompt } from "../../src/index.js";
+  history.replaceState({}, "", "/pricing");          // this page IS the pricing view
+  const ip = createImplicitPrompt({ pointer: true });
+  window.ip = ip;
+  const paint = () => { document.getElementById("out").textContent = ip.prompt(); };
+  window.__log = [];                                   // every point as it was recorded, before the packet cap
+  ip.on("point", (p) => { paint(); window.__log.push([p.kind, p.label, p.context ?? null]); });
+  const go = (id, target, path) => document.getElementById(id).addEventListener("click", (e) => {
+    e.preventDefault();
+    history.pushState({}, "", path);
+    document.querySelector(target).scrollIntoView();
+  });
+  go("faqLink", "#faq", "/faq");
+  go("pricingLink", "#pricing", "/pricing");
+  window.__select = (sel) => {
+    const r = document.createRange();
+    r.selectNodeContents(document.querySelector(sel));
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  };
+  window.__points = () => ip.packet().points.map((p) => [p.kind, p.label, p.context ?? null, p.detail ?? null]);
+  // typing as far as the DOM is concerned: real elements, real focus, key + input events on the document
+  window.__type = async (sel, text) => {
+    const el = document.querySelector(sel);
+    el.focus();
+    for (const ch of text) {
+      el.value += ch;
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: ch }));
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  };
+  window.__erase = (sel) => {
+    const el = document.querySelector(sel);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }));
+    el.value = "";
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+  };
+</script>
