@@ -158,7 +158,20 @@ JS
 ab click "#faqLink" >/dev/null; ab wait 500 >/dev/null
 A "$(has "x[0]==='edited' && x[3]==='started the Contact form and left it unfinished'")" "form: started the Contact form and left it unfinished"
 
-# 13. destroy: collectors off, state cleared, history methods restored
+# 13. counters (opt-in): raw input per channel, for diagnostics and demos; real mouse, wheel and keys
+s0=$(ev <<< '(() => JSON.stringify([ip.stats().pointer, ip.stats().click, ip.stats().scroll, ip.stats().key, ip.stats().delete]))()' | sed 's/^"//; s/"$//')   # bare objects print pretty: take a string, drop its quotes
+ab mouse move 300 300 >/dev/null; ab mouse move 320 330 >/dev/null
+ab click "h2" >/dev/null
+ab scroll down 200 >/dev/null
+ab press Enter >/dev/null
+ab focus "#q" >/dev/null; ab press Backspace >/dev/null
+A "$(TRUE "$(ev <<JS
+(() => { const a = $s0, b = ip.stats(); return b.pointer > a[0] && b.click > a[1] && b.scroll > a[2] && b.key > a[3] && b.delete > a[4] && b.last === "mouse"; })()
+JS
+)")" "counters: pointer, click, scroll, key and delete each grew after real input ($s0 → $(ev <<< '(() => JSON.stringify([ip.stats().pointer, ip.stats().click, ip.stats().scroll, ip.stats().key, ip.stats().delete, ip.stats().last]))()' | tail -1))"
+A "$(TRUE "$(ev <<< '(() => !JSON.stringify(ip.packet()).includes("total"))()' | tail -1)")" "counters: the counts never ride along in the packet"
+
+# 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'
 (() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()
 JS

@@ -1,9 +1,9 @@
 # AGENTS.md — working in the intent repo
 
-`intent` is a zero-dependency browser library: what the user already did on a page
-becomes prompt context (`packet()` / `prompt()`) and an on-demand, plain-language audit
-trail of how a suggestion was picked (`explain()`). Design rules and the API: README.md,
-API.md. Human owner: jbvsmo.
+`intent` (`@jbvsmo/intent`, MIT) is a zero-dependency browser library: what the user
+already did on a page becomes prompt context (`packet()` / `prompt()`) and an
+on-demand, plain-language audit trail of how a suggestion was picked (`explain()`).
+Design rules and the API: README.md, API.md. Human owner: jbvsmo.
 
 ## Where the coordination lives
 
@@ -15,12 +15,14 @@ this repo's CHANGELOG.md.
 
 ## Rules
 
-1. **Never push, never publish, never create a release** without the human's explicit go
-   given in that session. `origin` is `git@github.com:jbvsmo/intent.git` (public, empty,
-   created by the human 2026-12-14, default branch `main` on GitHub's side; this repo's
-   branch is `master`). `package.json` stays `"private": true` until that go. The npm
-   name `intent` is taken (a 0.0.1 placeholder as of 2026-12-14): publishing needs a
-   scope (`@jbvsmo/intent`) or another name, the human's call. No license is chosen yet.
+1. **Never publish, never tag, never create a release** without the human's explicit go
+   given in that session. `origin` is `git@github.com:jbvsmo/intent.git` (public, created
+   by the human 2026-12-14); this repo's branch is `master` and was pushed on his go the
+   same day ("Push to github"). Pushes of `master` need his word too unless they are
+   plain follow-ups he asked for in chat. The npm name is **`@jbvsmo/intent`** (prepared:
+   `publishConfig.access: public`, `files` = src + API.md + CHANGELOG.md, verify with
+   `npm pack --dry-run`); publishing needs his npm login or a publish token, which the
+   box does not have. License: **MIT** (his choice, 2026-12-14).
 2. **Zero runtime dependencies, no build step.** Node's built-in test runner only. The
    browser is not bundled: `src/` is shipped as is (ESM).
 3. **D-0021 rules (they override everything else):** the user-facing trail carries
@@ -28,8 +30,8 @@ this repo's CHANGELOG.md.
    internals, no surveillance framing. Timing lives in the cue system and is read only
    through `readiness()`. Password and payment fields are never read; typed content
    never leaves its field.
-4. **Before every commit:** `npm test` (53 checks) green; if `src/page.js` or
-   `src/collectors.js` changed, also `npm run e2e` (31 checks, real headless Chrome via
+4. **Before every commit:** `npm test` (61 checks) green; if `src/page.js` or
+   `src/collectors.js` changed, also `npm run e2e` (33 checks, real headless Chrome via
    agent-browser; it refuses to run against a stale server or a broken module). Keep
    browser suites sequential: the box has 2 cores.
 5. **Commit per working session** on `master`, message `session: <short goal>`. One

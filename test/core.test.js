@@ -133,7 +133,7 @@ test("phrases: every wording can be replaced (Portuguese here)", () => {
   core.record("navigated", { label: "Preços" });
   core.record("read", { label: "Reembolsos", context: "FAQ" });
   const s = core.propose({ id: "a", label: "Plano anual" });
-  assert.equal(core.explain(s), "Como isso foi escolhido: você abriu Preços, e leu Reembolsos em FAQ.");
+  assert.equal(core.explain(s), "Como isso foi escolhido: você abriu Preços e leu Reembolsos em FAQ.");
 });
 
 test("propose + explain: the trail is a snapshot of the points the suggestion drew on", () => {
@@ -143,10 +143,10 @@ test("propose + explain: the trail is a snapshot of the points the suggestion dr
   const s = core.propose({ id: "annual", label: "Switch to annual billing" });
   assert.deepEqual(s, { id: "annual", label: "Switch to annual billing", basedOn: ["p1", "p2"], outcome: null });
   core.record("selected", { label: "refund policy" });                 // after the fact: not part of it
-  assert.equal(core.explain(s), "How this was picked: you opened Pricing, and read Refunds in FAQ.");
+  assert.equal(core.explain(s), "How this was picked: you opened Pricing and read Refunds in FAQ.");
   clock.t += 5000;                                                      // the packet moved on
   assert.deepEqual(core.packet().points, []);
-  assert.equal(core.explain(s), "How this was picked: you opened Pricing, and read Refunds in FAQ.");
+  assert.equal(core.explain(s), "How this was picked: you opened Pricing and read Refunds in FAQ.");
 });
 
 test("propose + explain: explicit basedOn narrows it; an empty one says so honestly", () => {
@@ -180,7 +180,7 @@ test("audit trail: fresh public objects only, no ids of internals, no numbers, n
   assertNoTiming(trail.points);
   assertNoTiming(core.explain(s));
   trail.points[0].label = "tampered";
-  assert.equal(core.explain(s), "How this was picked: you opened Pricing, and set Billing period to Annual.");
+  assert.equal(core.explain(s), "How this was picked: you opened Pricing and set Billing period to Annual.");
 });
 
 test("explain: long trails keep the most telling points and say how many more there are", () => {
@@ -188,7 +188,7 @@ test("explain: long trails keep the most telling points and say how many more th
   for (let i = 0; i < 6; i++) core.record("clicked", { label: "Button " + i });
   core.record("selected", { label: "refund policy" });
   const s = core.propose({ id: "x", label: "X" });
-  assert.equal(core.explain(s), "How this was picked: you clicked Button 0, selected “refund policy”, and 5 more.");
+  assert.equal(core.explain(s), "How this was picked: you clicked Button 0, selected “refund policy” and 5 more.");
   assert.equal(core.auditTrail(s).total, 7);
 });
 
@@ -267,4 +267,114 @@ test("events: point, cue, propose, resolve, clear; a throwing listener never sto
   assert.deepEqual(seen, ["point:Save", "again:Save", "cue:undo", "propose:x", "resolve:x:rejected", "clear"]);
   assert.equal(errors.length, 1);
   assert.deepEqual(core.packet().resolved, []);
+});
+
+/* ---------- 0.2: the product's own kinds, standalone rejections, live refresh, grouped trails, counters ---------- */
+
+test("custom kinds: the product's own points, with their wording, worth and list form", () => {
+  const { core } = setup({ maxPoints: 4, kinds: {
+    pinned: { phrase: "pinned {label}", weight: 4, context: true, group: "pinned {list}" },
+    ruledOut: { phrase: "ruled out {label}", weight: 4 },
+    explored: { weight: 2 },                                  // no wording given: the bare label
+  } });
+  assert.deepEqual(core.kinds.slice(0, 3), ["navigated", "revisited", "read"], "built-ins stay");
+  assert.deepEqual(core.kinds.slice(-3), ["pinned", "ruledOut", "explored"]);
+  const v = core.record("pinned", { label: "Venice", context: "Italy" });
+  assert.deepEqual(v, { id: "p1", kind: "pinned", label: "Venice", context: "Italy" });
+  core.record("pinned", { label: "Florence", context: "Italy" });
+  core.record("ruledOut", { label: "Porto" });
+  core.record("explored", { label: "the Alps" });
+  assert.equal(core.prompt(), "What the user already did on this page: pinned Venice in Italy; pinned Florence in Italy; ruled out Porto; the Alps. " +
+    "Take these as given; do not ask about them again.");
+  assert.equal(core.explain(core.propose({ id: "plan", label: "Venice, Florence" })),
+    "How this was picked: you pinned Venice and Florence in Italy, ruled out Porto and the Alps.");
+  core.record("considered", { label: "Logo" });                // worth 1 against explored's 2: it goes first when full
+  assert.deepEqual(labels(core), ["Venice", "Florence", "Porto", "the Alps"]);
+  assert.throws(() => core.record("nope", { label: "x" }), /unknown point kind/);
+  assert.throws(() => setup({ kinds: { "bad name": {} } }), /bad kind name/);
+});
+
+test("custom kinds: wording can be overridden like any other, and the list form follows it", () => {
+  const pt = { pinned: "fixou {label}", withContext: "{clause} em {context}", and: "e", explainLead: "Como isso foi escolhido: você " };
+  const { core } = setup({ kinds: { pinned: { phrase: "pinned {label}", context: true } }, phrases: pt });
+  core.record("pinned", { label: "Veneza", context: "Itália" });
+  core.record("pinned", { label: "Florença", context: "Itália" });
+  assert.equal(core.explain(core.propose({ id: "p", label: "P" })), "Como isso foi escolhido: você fixou Veneza e Florença em Itália.");
+  assert.equal(core.groupPhrase("pinned"), "fixou {list}", "derived from the kind's wording unless given its own");
+  assert.equal(core.groupPhrase("clicked"), "clicked {list}");
+  const own = setup({ kinds: { pinned: { phrase: "pinned {label}", group: "pinned {list} in order" } } }).core;
+  assert.equal(own.groupPhrase("pinned"), "pinned {list} in order");
+  const plain = setup({ kinds: { pinned: { phrase: "pinned {label}", group: false } } }).core;
+  plain.record("pinned", { label: "Venice" });
+  plain.record("pinned", { label: "Florence" });
+  assert.equal(plain.explain(plain.propose({ id: "p", label: "P" })), "How this was picked: you pinned Venice and pinned Florence.");
+});
+
+test("explain: runs of the same kind are listed once; order and other kinds are kept", () => {
+  const { core } = setup({ explainPoints: 12 });
+  core.record("clicked", { label: "Export" });
+  core.record("clicked", { label: "Save" });
+  core.record("clicked", { label: "Send", context: "Settings" });   // another context: its own clause
+  core.record("read", { label: "Refunds", context: "FAQ" });
+  core.record("read", { label: "Billing", context: "FAQ" });
+  core.record("read", { label: "Teams", context: "Docs" });
+  core.record("clicked", { label: "Help" });                       // after the reads: its own clause, not merged into the first run
+  core.record("selected", { label: "a" });
+  core.record("selected", { label: "b" });                         // no list form for selections
+  core.record("changed", { label: "Plan", detail: "chose Pro in Plan" });
+  core.record("changed", { label: "Plan", detail: "chose Basic in Plan" });
+  assert.equal(core.explain(core.propose({ id: "x", label: "X" })),
+    "How this was picked: you clicked Export and Save, clicked Send in Settings, read Refunds and Billing in FAQ, read Teams in Docs, " +
+    "clicked Help, selected “a”, selected “b”, chose Pro in Plan and chose Basic in Plan.");
+});
+
+test("standalone rejection: something turned down that was never proposed through us", () => {
+  const { core } = setup();
+  assert.equal(core.reject("never-proposed"), false, "a bare unknown id has no name to show");
+  assert.equal(core.reject({ id: "", label: "" }), false);
+  assert.equal(core.reject({ id: "city:porto", label: "Porto" }, "ruled out"), true);
+  assert.equal(core.reject({ id: "city:lisbon", label: "Lisbon" }), true);
+  assert.deepEqual(core.packet().resolved, [
+    { outcome: "rejected", label: "Porto", reason: "ruled out" },
+    { outcome: "rejected", label: "Lisbon" },
+  ]);
+  assert.equal(core.propose({ id: "city:porto", label: "Porto" }), null, "never offered again");
+  assert.equal(core.reject({ id: "city:porto", label: "Porto" }), false, "once is enough");
+  assert.equal(core.prompt(), "What the user already did on this page: dismissed “Porto” (ruled out); dismissed “Lisbon”. " +
+    "Take these as given; do not ask about them again.");
+});
+
+test("propose: a live suggestion proposed again is refreshed, not duplicated; a settled one stays dead", () => {
+  const { core } = setup();
+  core.record("navigated", { label: "Italy" });
+  const seen = [];
+  core.on("propose", (s) => seen.push(s.basedOn.length));
+  const plan = core.propose({ id: "plan", label: "Venice" });
+  core.record("clicked", { label: "pin Florence" });
+  const again = core.propose({ id: "plan", label: "Venice, Florence" });
+  assert.equal(again, plan, "same handle");
+  assert.equal(plan.label, "Venice, Florence");
+  assert.deepEqual(plan.basedOn, ["p1", "p2"]);
+  assert.deepEqual(seen, [1, 2]);
+  assert.equal(core.explain(plan), "How this was picked: you opened Italy and clicked pin Florence.");
+  core.record("clicked", { label: "zoom" });
+  assert.equal(core.propose({ id: "plan" }).label, "Venice, Florence", "no label given: the old one stays");
+  core.reject(plan);
+  assert.equal(core.propose({ id: "plan", label: "Venice" }), null);
+});
+
+test("counters: raw input per channel, for diagnostics and demos only", () => {
+  const { core } = setup();
+  assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 0, delete: 0, total: 0, last: null });
+  const seen = [];
+  core.on("count", (c) => seen.push(c));
+  core.bump("pointer"); core.bump("pointer"); core.bump("click"); core.bump("scroll"); core.bump("key"); core.bump("delete");
+  assert.equal(core.bump("nope"), false);
+  core.setLastPointer("touch");
+  assert.deepEqual(core.stats(), { pointer: 2, click: 1, scroll: 1, key: 1, delete: 1, total: 6, last: "touch" });
+  assert.deepEqual(seen, ["pointer", "pointer", "click", "scroll", "key", "delete"]);
+  assert.ok(!JSON.stringify(core.packet()).includes("total"), "counts never ride along in the packet");
+  assert.ok(!core.explain(core.propose({ id: "x", label: "X" })).includes("6"));
+  core.clear();
+  assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 0, delete: 0, total: 0, last: null });
 });

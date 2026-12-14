@@ -14,20 +14,29 @@
 
 export const VERSION = 1;
 
-/** Point kinds. Each one is something a person did, in plain words. */
-export const KINDS = Object.freeze([
-  "navigated", "revisited", "read", "clicked", "changed",
-  "filled", "selected", "considered", "edited",
-]);
+/** Built-in point kinds. Each one is something a person did, in plain words.
+ *  weight: worth when the packet is full or over budget. context: whether "… in FAQ"
+ *  reads naturally after it. group: how a run of the same kind is listed in explain(). */
+export const KIND_DEFS = Object.freeze({
+  navigated: { weight: 3, context: true, group: "opened {list}" },
+  revisited: { weight: 3, context: true, group: "went back to {list}" },
+  read: { weight: 3, context: true, group: "read {list}" },
+  clicked: { weight: 2, context: true, group: "clicked {list}" },
+  changed: { weight: 4, context: false },
+  filled: { weight: 2, context: true, group: "filled in {list}" },
+  selected: { weight: 5, context: true },
+  considered: { weight: 1, context: true, group: "looked at {list}" },
+  edited: { weight: 4, context: false },
+});
+export const KINDS = Object.freeze(Object.keys(KIND_DEFS));
 
 /** Timing cues. Internal only: callers read them through readiness(). */
 export const CUES = Object.freeze(["hesitation", "correction", "erased", "backtrack", "revisit", "undo"]);
 
-/** How much a kind is worth when the packet is full or over budget. */
-export const WEIGHT = Object.freeze({
-  selected: 5, changed: 4, edited: 4, navigated: 3, read: 3, revisited: 3,
-  clicked: 2, filled: 2, considered: 1,
-});
+/** How much each built-in kind is worth when the packet is full or over budget. */
+export const WEIGHT = Object.freeze(Object.fromEntries(Object.entries(KIND_DEFS).map(([k, d]) => [k, d.weight])));
+
+const GROUP_PHRASES = Object.fromEntries(Object.entries(KIND_DEFS).filter(([, d]) => d.group).map(([k, d]) => ["group:" + k, d.group]));
 
 /** Default wording (English). Override any key through `phrases`; {x} slots are filled in. */
 export const PHRASES = Object.freeze({
@@ -73,26 +82,39 @@ export const DEFAULTS = Object.freeze({
   threshold: 1,        // readiness: live cues needed
   cueTtl: { hesitation: 15_000, correction: 8_000, erased: 20_000, backtrack: 15_000, revisit: 15_000, undo: 10_000 },
   phrases: {},
+  kinds: {},            // the product's own points: { pinned: { phrase, weight, context, group } }
   now: () => Date.now(),
 });
-
-const CONTEXTED = new Set(["navigated", "revisited", "read", "clicked", "selected", "filled", "considered"]);
 const norm = (s) => String(s ?? "").replace(/[\u200b-\u200f\ufeff]/g, "").replace(/\s+/g, " ").trim();
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
-const rankOf = (p) => [WEIGHT[p.kind] ?? 1, p.count > 1 ? 1 : 0, p.at];
-const lower = (a, b) => {
-  const ra = rankOf(a), rb = rankOf(b);
-  for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] < rb[i];
-  return false;
-};
+/** A list in words: "A", "A and B", "A, B and C". */
+const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
+  : items.length === 2 ? items[0] + " " + and + " " + items[1]
+  : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
 
 export function createCore(options = {}) {
+  // built-in kinds plus the product's own, whose wording joins the phrase table under their own name
+  const defs = { ...KIND_DEFS }, own = {};
+  for (const [name, k] of Object.entries(options.kinds || {})) {
+    if (!/^[a-z][\w]*$/i.test(name)) throw new TypeError("intent: bad kind name " + name);
+    // a kind with wording gets a list form by default ("pinned Venice and Florence"); group: false turns it off
+    defs[name] = { weight: k.weight ?? 3, context: !!k.context, group: k.group === undefined ? (k.phrase ? true : null) : (k.group || null) };
+    if (k.phrase) own[name] = k.phrase;
+    if (k.group) own["group:" + name] = k.group;
+  }
   const o = {
     ...DEFAULTS, ...options,
     cueTtl: { ...DEFAULTS.cueTtl, ...(options.cueTtl || {}) },
-    phrases: { ...PHRASES, ...(options.phrases || {}) },
+    phrases: { ...PHRASES, ...GROUP_PHRASES, ...own, ...(options.phrases || {}) },
   };
   const now = o.now;
+  const weightOf = (kind) => defs[kind]?.weight ?? 1;
+  const rankOf = (p) => [weightOf(p.kind), p.count > 1 ? 1 : 0, p.at];
+  const lower = (a, b) => {
+    const ra = rankOf(a), rb = rankOf(b);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] < rb[i];
+    return false;
+  };
 
   let pts = [];              // { id, kind, label, context, detail, at, count } — at/count never leave this module
   let cues = [];             // { cue, at }
@@ -106,6 +128,8 @@ export function createCore(options = {}) {
   let platform = "unknown";
   let visible = true;
   let autopilot = false;
+  const counts = { pointer: 0, click: 0, scroll: 0, key: 0, delete: 0 };   // raw input, for diagnostics and demos
+  let lastPointer = null;
 
   function emit(type, data) {
     for (const fn of listeners.get(type) || []) {
@@ -134,7 +158,7 @@ export function createCore(options = {}) {
 
   /** Record one actionable point. Same kind + label + context merges into one point. */
   function record(kind, fields = {}) {
-    if (!KINDS.includes(kind)) throw new TypeError("intent: unknown point kind " + kind);
+    if (!defs[kind]) throw new TypeError("intent: unknown point kind " + kind);
     expire();
     const label = clip(norm(fields.label), kind === "selected" ? o.maxSelection : o.maxLabel);
     if (!label) return null;                                  // an unnamed target carries no meaning: dropped
@@ -187,16 +211,32 @@ export function createCore(options = {}) {
     };
   }
 
-  function phrase(name, fields = {}) {
-    const tpl = o.phrases[name] ?? "";
-    const str = typeof tpl === "function" ? tpl(fields) : String(tpl);
-    return str.replace(/\{(\w+)\}/g, (m, k) => (fields[k] ?? m));
-  }
+  const fill = (tpl, fields) => (typeof tpl === "function" ? tpl(fields) : String(tpl ?? ""))
+    .replace(/\{(\w+)\}/g, (m, k) => (fields[k] ?? m));
+  const phrase = (name, fields = {}) => fill(o.phrases[name], fields);
+  /** How a run of one kind is listed: an explicit "group:<kind>" wording, else the kind's own with a list. */
+  const groupPhrase = (kind) => o.phrases["group:" + kind] ?? phrase(kind, { label: "{list}" });
 
+  function inContext(kind, text, context) {
+    return context && defs[kind]?.context ? phrase("withContext", { clause: text, context }) : text;
+  }
   function clause(p) {
-    let text = phrase(p.kind, p);
-    if (p.context && CONTEXTED.has(p.kind)) text = phrase("withContext", { clause: text, context: p.context });
-    return text;
+    return inContext(p.kind, phrase(p.kind, p) || p.label, p.context);
+  }
+  /** Clauses for a trail: a run of the same kind with a group wording becomes one ("looked at Venice and Florence"). */
+  function clauses(points) {
+    const runs = [];
+    for (const p of points) {
+      const prev = runs[runs.length - 1];
+      const groupable = !p.detail && defs[p.kind].group;
+      if (groupable && prev?.labels && prev.kind === p.kind && (prev.context || "") === (p.context || "")) prev.labels.push(p.label);
+      else if (groupable) runs.push({ kind: p.kind, context: p.context, first: p, labels: [p.label] });
+      else runs.push({ text: clause(p) });
+    }
+    return runs.map((r) => r.labels
+      ? r.labels.length === 1 ? clause(r.first)
+      : inContext(r.kind, fill(groupPhrase(r.kind), { list: listJoin(r.labels, phrase("and")) }), r.context)
+      : r.text);
   }
   function resolvedClause(r) {
     let text = phrase(r.outcome === "rejected" ? "rejected" : "accepted", r);
@@ -206,7 +246,7 @@ export function createCore(options = {}) {
 
   /** The packet as one text fragment. Newest and most telling points survive the budget. */
   function prompt(pkt = packet()) {
-    const items = pkt.points.map((p) => ({ w: WEIGHT[p.kind] ?? 1, text: clause(p) }))
+    const items = pkt.points.map((p) => ({ w: weightOf(p.kind), text: clause(p) }))
       .concat(pkt.resolved.map((r) => ({ w: 3, text: resolvedClause(r) })));
     if (!items.length) return "";
     const where = [pkt.platform && pkt.platform !== "unknown" ? pkt.platform : null, pkt.route].filter(Boolean).join(", ");
@@ -224,28 +264,37 @@ export function createCore(options = {}) {
     return head + body + "." + tail;
   }
 
-  /** Register a suggestion so it can be explained and never repeated once rejected. */
+  /** Put a suggestion on the table: it can be explained, and once settled it never comes back.
+   *  Proposing a live id again refreshes it (a plan that keeps changing as the user acts). */
   function propose(spec = {}) {
     const label = clip(norm(spec.label ?? spec.id), o.maxLabel * 2);
     const id = String(spec.id ?? label);
     if (!id) return null;
     const prev = suggestions.get(id);
-    if (prev) return prev.outcome ? null : prev;              // settled: never again; live: same handle
+    if (prev?.outcome) return null;                           // settled: never again
     const current = packet().points;
     const byId = new Map(current.map((p) => [p.id, p]));
     const used = Array.isArray(spec.basedOn)
       ? spec.basedOn.map((k) => byId.get(String(k))).filter(Boolean)
       : current;
-    const s = { id, label: label || id, basedOn: used.map((p) => p.id), outcome: null };
+    const fresh = used.map((p) => ({ ...p }));
+    if (prev) {                                               // still live: its basis changed with the user's actions
+      if (spec.label) prev.label = label;
+      prev.basedOn = fresh.map((p) => p.id);
+      snapshots.set(id, fresh);
+      emit("propose", prev);
+      return prev;
+    }
+    const s = { id, label: label || id, basedOn: fresh.map((p) => p.id), outcome: null };
     suggestions.set(id, s);
-    snapshots.set(id, used.map((p) => ({ ...p })));
+    snapshots.set(id, fresh);
     order.push(s);
     emit("propose", s);
     return s;
   }
 
   function resolve(ref, outcome, reason) {
-    const s = typeof ref === "object" && ref ? ref : suggestions.get(String(ref));
+    const s = suggestions.get(String(typeof ref === "object" && ref ? ref.id : ref));   // a handle or an id: nothing foreign
     if (!s || s.outcome) return false;
     s.outcome = outcome;
     resolved.push({ outcome, label: s.label, reason: outcome === "rejected" && reason ? clip(norm(reason), o.maxReason) : undefined });
@@ -253,8 +302,32 @@ export function createCore(options = {}) {
     emit("resolve", { id: s.id, outcome });
     return true;
   }
-  const reject = (ref, reason) => resolve(ref, "rejected", reason);
+  /** Rejection is data, even for something never proposed through us: reject({ id, label }, why). */
+  function reject(ref, reason) {
+    if (ref && typeof ref === "object" && ref.id != null && !suggestions.has(String(ref.id))) {
+      const label = clip(norm(ref.label ?? ref.id), o.maxLabel * 2);
+      if (!label) return false;
+      const s = { id: String(ref.id), label, basedOn: [], outcome: null };
+      suggestions.set(s.id, s);
+      snapshots.set(s.id, []);
+      order.push(s);
+      return resolve(s, "rejected", reason);
+    }
+    return resolve(ref, "rejected", reason);
+  }
   const accept = (ref) => resolve(ref, "accepted");
+
+  /** Raw input counts (pointer, click, scroll, key, delete). For diagnostics and demos: never user-facing. */
+  function bump(channel, n = 1) {
+    if (!Object.hasOwn(counts, channel)) return false;
+    counts[channel] += n;
+    emit("count", channel);
+    return true;
+  }
+  function stats() {
+    const { pointer, click, scroll, key, delete: del } = counts;
+    return { pointer, click, scroll, key, delete: del, total: pointer + click + scroll + key + del, last: lastPointer };
+  }
 
   /** Esc: reject the most recent suggestion still on the table. Returns its id or null. */
   function escape() {
@@ -275,7 +348,7 @@ export function createCore(options = {}) {
       return out;
     });
     const kept = (all.length > o.explainPoints
-      ? all.map((p, i) => ({ p, i })).sort((a, b) => (WEIGHT[b.p.kind] ?? 1) - (WEIGHT[a.p.kind] ?? 1) || a.i - b.i).slice(0, o.explainPoints).sort((a, b) => a.i - b.i).map((x) => x.p)
+      ? all.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p.kind) - weightOf(a.p.kind) || a.i - b.i).slice(0, o.explainPoints).sort((a, b) => a.i - b.i).map((x) => x.p)
       : all);
     return { points: kept, total: all.length };
   }
@@ -285,25 +358,27 @@ export function createCore(options = {}) {
     const trail = auditTrail(ref);
     if (!trail) return null;
     if (!trail.points.length) return phrase("explainEmpty");
-    const texts = trail.points.map((p) => p.text);
-    const more = trail.total - texts.length;
-    let sentence;
-    if (more > 0) sentence = texts.join(", ") + ", " + phrase("and") + " " + phrase("explainMore", { n: more });
-    else if (texts.length === 1) sentence = texts[0];
-    else sentence = texts.slice(0, -1).join(", ") + ", " + phrase("and") + " " + texts[texts.length - 1];
-    return phrase("explainLead") + sentence + ".";
+    const texts = clauses(trail.points);
+    const more = trail.total - trail.points.length;           // counted in points: a listed run is still several
+    if (more > 0) texts.push(phrase("explainMore", { n: more }));
+    return phrase("explainLead") + listJoin(texts, phrase("and")) + ".";
   }
 
   /** Forget everything recorded in this tab. Platform detection stays. */
   function clear() {
     pts = []; cues = []; resolved = []; suggestions.clear(); snapshots.clear(); order.length = 0;
+    for (const k of Object.keys(counts)) counts[k] = 0;
+    lastPointer = null;
     autopilot = false;
     emit("clear");
   }
 
   return {
-    record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, phrase,
+    record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, phrase, groupPhrase,
     propose, reject, accept, escape, auditTrail, explain, clear,
+    bump, stats,
+    setLastPointer: (t) => { if (t) lastPointer = String(t); },
+    kinds: Object.freeze(Object.keys(defs)),
     setRoute: (label) => { route = label ? clip(norm(label), o.maxLabel * 2) || null : null; },
     setPlatform: (p) => { if (p) platform = String(p); },
     setVisible: (v) => { visible = !!v; },

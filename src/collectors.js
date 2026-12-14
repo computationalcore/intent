@@ -7,7 +7,8 @@
  *
  * page interface
  *   on(type, fn)         type: click | change | input | keydown | focusout | submit |
- *                        selectionchange | pointermove | pointerdown | pointerleave
+ *                        selectionchange | pointermove | pointerdown | pointerleave |
+ *                        wheel | scroll (the last two only for the counters)
  *                        fn gets { type, target, key, ctrl, meta, pointerType, hover }
  *   onRoute(fn)          the address or in-page view changed
  *   every(ms, fn)        periodic tick; returns a stop function
@@ -39,6 +40,7 @@ export const DEFAULTS = Object.freeze({
   reading: true,
   edits: true,
   pointer: false,        // hover rests are a desktop-only signal: opt in
+  counters: false,       // raw input counts (stats()): diagnostics and demos, opt in
   tickMs: 250,
   readMs: 1500,          // time in view before a section counts as read
   revisitMs: 4000,       // time away before a return counts as a revisit
@@ -61,6 +63,7 @@ export function createCollectors(core, page, options = {}) {
   /* ---- platform: only what the device has shown, never inferred from a stream it lacks ---- */
   const seen = { hover: false, touch: false };
   function notePointer(e) {
+    if (e.pointerType) core.setLastPointer(e.pointerType);
     if (e.pointerType === "touch") seen.touch = true;
     else if (e.pointerType || e.hover) seen.hover = true;
     core.setPlatform(seen.touch && seen.hover ? "hybrid" : seen.touch ? "touch" : seen.hover ? "desktop" : (page.platformHint?.() || "unknown"));
@@ -230,6 +233,16 @@ export function createCollectors(core, page, options = {}) {
       if (!rest || rest.key !== key) rest = { key, label: h.label, context: h.context, since: t, done: false };
     }));
     offs.push(page.on("pointerleave", () => { rest = null; }));   // pointer left the window: no rest
+  }
+
+  if (o.counters) {                                        // raw input, counted only: never turned into points
+    offs.push(page.on("pointermove", (e) => { notePointer(e); core.bump("pointer"); }));
+    offs.push(page.on("pointerdown", (e) => { notePointer(e); core.bump("click"); }));
+    offs.push(page.on("wheel", () => core.bump("scroll")), page.on("scroll", () => core.bump("scroll")));
+    offs.push(page.on("keydown", (e) => {
+      if (e.key === "Backspace" || e.key === "Delete") core.bump("delete");
+      else if (e.key.length === 1 || e.key === "Enter") core.bump("key");
+    }));
   }
 
   let lastTick = now();

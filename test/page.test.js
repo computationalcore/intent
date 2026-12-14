@@ -345,3 +345,17 @@ test("createPage: sections are watched through one IntersectionObserver and rele
   page.destroy();
   assert.deepEqual([...ioInstances[0].watched], []);
 });
+
+test("svg: a map's dots and groups name like anything else (SVG keeps its lowercase tag names)", () => {
+  const dot = h("circle", { "data-signal": "Venice" });
+  const group = h("g", { class: "city", "data-signal": "Florence" }, dot);
+  for (const e of [dot, group]) Object.defineProperty(e, "tagName", { value: e.tagName.toLowerCase() });
+  const d = doc(h("svg", {}, group));
+  assert.equal(labelOf(group), "Florence");
+  assert.equal(labelOf(dot), "Venice", "a named dot wins over its group");
+  dot.attrs = {};                                             // an unnamed dot inside a named group lands on the group
+  assert.equal(labelOf(dot), "Florence");
+  assert.deepEqual(actionTarget(dot, d), { label: "Florence", nav: null, context: null });
+  assert.deepEqual(hoverTarget(dot, d), { label: "Florence", context: null });
+  assert.equal(controlOf(dot, d), null);
+});

@@ -1,6 +1,6 @@
 /* intent — browser entry point.
  *
- *   import intent from "intent";
+ *   import intent from "@jbvsmo/intent";
  *   const ip = intent({ pointer: true });
  *   ip.on("cue", () => { if (ip.shouldSuggest()) show(model(ip.prompt())); });
  *   const s = ip.propose({ id: "annual", label: "Switch to annual billing" });

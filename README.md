@@ -1,4 +1,4 @@
-# intent
+# @jbvsmo/intent
 
 **Zero-dep implicit prompt library for intent management.**
 
@@ -9,8 +9,7 @@ and turns it into two things a model or rule engine can use:
 1. a compact **context packet** (`packet()` / `prompt()`), so the product stops asking
    for what it already knows, and
 2. the **audit trail behind a suggestion** (`explain()`), on demand, in plain words:
-   *"How this was picked: you opened Pricing, read Refunds, and selected “refund
-   policy”.*
+   *"How this was picked: you opened Pricing, read Refunds and selected “refund policy”.*
 
 It also tells the product *when* a suggestion is welcome (`shouldSuggest()`: off
 autopilot, after a pause, a backtrack, an undo) and remembers rejections, so a dismissed
@@ -19,14 +18,14 @@ suggestion never comes back.
 ## Quick start
 
 ```js
-import intent from "intent";            // also: import { createIntent } from "intent"
+import intent from "@jbvsmo/intent";   // also: import { createIntent } from "@jbvsmo/intent"
 
-const ip = intent({ pointer: true });   // one per tab; starts reading right away
+const ip = intent({ pointer: true });  // one per tab; starts reading right away
 
 ip.on("cue", () => {
   if (!ip.shouldSuggest()) return;
   const s = ip.propose({ id: "refund-help", label: "Open a refund request" });
-  show(s, ip.prompt());                 // the packet as one text line, for any model
+  show(s, ip.prompt());                // the packet as one text line, for any model
 });
 
 howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
@@ -35,6 +34,23 @@ dismiss.onclick = () => ip.reject(s);
 
 Nothing to install beyond the import: no dependencies, no build step, no network calls,
 no storage. Everything lives in the tab's memory; `clear()` and `destroy()` are public.
+
+Your product's own signals fit the same vocabulary:
+
+```js
+const ip = intent({
+  kinds: {
+    pinned:   { phrase: "pinned {label}",     weight: 4, context: true },  // "pinned Venice and Florence in Italy"
+    ruledOut: { phrase: "ruled out {label}",  weight: 4 },
+    explored: { weight: 2 },                                               // the bare label
+  },
+});
+const pin = ip.record("pinned", { label: "Venice", context: "Italy" });
+ip.record("explored", { label: "the Alps" });
+ip.reject({ id: "city:porto", label: "Porto" }, "ruled out");  // a negative the product knows about
+const plan = ip.propose({ id: "plan", label: "Venice, Florence", basedOn: [pin.id] });
+// ...the user pins another city: the same id, proposed again, is refreshed in place
+```
 
 ## What it reads, and what it never reads
 
@@ -53,14 +69,19 @@ no storage. Everything lives in the tab's memory; `clear()` and `destroy()` are 
   durations, counts or sequence numbers. A test walks every user-facing output for leaks.
 - **Rejection is data.** `reject()`, `accept()` or the Escape key settle a suggestion;
   a settled id can never be proposed again in that tab. Rejections ride along in the
-  packet so the model does not offer them twice.
-- **Small.** About 13.5 KB gzipped with the comments, zero dependencies.
+  packet so the model does not offer them twice, including ones the product knows about
+  without having proposed anything.
+- **Small.** About 15 KB gzipped with the comments, zero dependencies.
 - **Honest about the device.** `platform` is `desktop`, `touch` or `hybrid` once a pointer
   has shown itself; until then the device's own capability hint, or `unknown`.
 
 ## Install
 
-Not published yet. Until it is, import `src/index.js` directly.
+```sh
+npm install @jbvsmo/intent
+```
+
+Not on npm yet (prepared, publication pending); until then import `src/index.js` directly.
 
 ## Development
 
@@ -74,6 +95,10 @@ The full API is in [API.md](API.md); changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-v0.1: the library. Next: a demo page with the on-demand "How was this picked?" disclosure,
+v0.2: the library. Next: a demo page with the on-demand "How was this picked?" disclosure,
 and an honest typed-only vs typed + packet eval. Companion to the blog post
 "The interface is the prompt".
+
+## License
+
+[MIT](LICENSE)

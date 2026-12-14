@@ -1,17 +1,21 @@
 {
-  "name": "intent",
-  "version": "0.1.0",
+  "name": "@jbvsmo/intent",
+  "version": "0.2.0",
   "description": "Zero-dep implicit prompt library for intent management",
+  "license": "MIT",
   "type": "module",
-  "private": true,
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js"
   },
   "files": [
     "src",
-    "API.md"
+    "API.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
     "e2e": "bash test/browser/e2e.sh",

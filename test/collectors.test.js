@@ -367,8 +367,34 @@ test("end to end through the collectors: the prompt and the audit trail of a sug
   page.sel = { text: "refund policy", container: span, context: null };
   page.fire("selectionchange"); page.advance(250);
   const s = core.propose({ id: "refund-help", label: "Open a refund request" });
-  assert.equal(core.explain(s), "How this was picked: you opened Home, opened Refunds in FAQ, and selected “refund policy” in FAQ.");
+  assert.equal(core.explain(s), "How this was picked: you opened Home, opened Refunds in FAQ and selected “refund policy” in FAQ.");
   assert.equal(core.prompt(),
     "What the user already did on this page (desktop, Home): opened Home; opened Refunds in FAQ; selected “refund policy” in FAQ. " +
     "Take these as given; do not ask about them again.");
+});
+
+/* ---------- counters (opt-in) ---------- */
+
+test("counters: pointer, click, scroll, key and delete events are counted; off by default", () => {
+  const off = setup();
+  off.page.fire("pointermove", { target: el(), pointerType: "mouse", hover: true });
+  off.page.fire("wheel", { target: el() });
+  off.page.key(el(), "a");
+  assert.equal(off.core.stats().total, 0, "nothing is counted unless asked for");
+
+  const { page, core } = setup({ counters: true });
+  const field = el();
+  page.controls.set(field, ctl(field, { type: "text", label: "Question" }));
+  page.fire("pointermove", { target: el(), pointerType: "mouse", hover: true });
+  page.fire("pointermove", { target: el(), pointerType: "mouse", hover: true });
+  page.fire("pointerdown", { target: el(), pointerType: "touch" });
+  page.fire("wheel", { target: el() });
+  page.fire("scroll", { target: el() });
+  page.key(field, "h"); page.key(field, "i");
+  page.key(field, "Enter");
+  page.key(field, "Backspace"); page.key(field, "Delete");
+  page.key(field, "ArrowLeft");                                 // a navigation key is neither text nor deletion
+  page.key(field, "z", { ctrl: true });                         // a shortcut, not a typed character... still a key press
+  assert.deepEqual(core.stats(), { pointer: 2, click: 1, scroll: 2, key: 4, delete: 2, total: 11, last: "touch" });
+  assert.equal(core.packet().platform, "hybrid", "the same events tell the device");
 });

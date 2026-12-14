@@ -38,7 +38,7 @@
 <script type="module">
   import { createImplicitPrompt } from "../../src/index.js";
   history.replaceState({}, "", "/pricing");          // this page IS the pricing view
-  const ip = createImplicitPrompt({ pointer: true });
+  const ip = createImplicitPrompt({ pointer: true, counters: true });
   window.ip = ip;
   const paint = () => { document.getElementById("out").textContent = ip.prompt(); };
   window.__log = [];                                   // every point as it was recorded, before the packet cap

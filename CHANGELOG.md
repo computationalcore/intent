@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+
+- **Your own kinds:** `kinds: { pinned: { phrase, weight, context, group } }` registers
+  the product's vocabulary (pins, exclusions, places explored) and `record()` accepts it
+  like any built-in.
+- **Standalone rejections:** `reject({ id, label }, reason)` records a negative the
+  product knows about without a prior proposal; that id stays off the table.
+- **Live refresh:** proposing a live id again updates its label and basis (a plan that
+  changes as the user acts stays explainable).
+- **Listed runs in `explain()`:** "you looked at Venice and Florence" instead of
+  "you looked at Venice, looked at Florence"; the list wording follows each kind's own.
+- **Raw counts (opt-in):** `counters: true` + `stats()` (`pointer`, `click`, `scroll`,
+  `key`, `delete`, `total`, `last`) and `on("count")`, for diagnostics and demos; never
+  part of the packet or any trail.
+- SVG targets (`data-signal` on map dots and groups) verified.
+- Package `@jbvsmo/intent`, MIT license, `publishConfig.access: public`; tests 61 unit +
+  33 real-browser.
+
+## 0.1.0
+
+First cut, 2026-12-14. Zero dependencies, browser ESM, Node >= 20 for the tests.
 
 First cut. Zero dependencies, browser ESM, Node >= 20 for the tests.
 

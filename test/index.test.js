@@ -4,7 +4,7 @@ import * as sdk from "../src/index.js";
 
 test("entry point: the public surface (default export = intent), and a clear error outside a browser", () => {
   assert.deepEqual(Object.keys(sdk).sort(), [
-    "CUES", "DEFAULTS", "KINDS", "PHRASES", "VERSION", "WEIGHT", "COLLECTOR_DEFAULTS", "SEL", "default",
+    "CUES", "DEFAULTS", "KINDS", "KIND_DEFS", "PHRASES", "VERSION", "WEIGHT", "COLLECTOR_DEFAULTS", "SEL", "default",
     "createCollectors", "createCore", "createImplicitPrompt", "createIntent", "createPage", "formatPrompt",
   ].sort());
   assert.equal(sdk.VERSION, 1);
