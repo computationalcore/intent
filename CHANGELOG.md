@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-14)
+
+First release on npm as `@jbvsmo/intent` (MIT).
 
 - **Your own kinds:** `kinds: { pinned: { phrase, weight, context, group } }` registers
   the product's vocabulary (pins, exclusions, places explored) and `record()` accepts it

@@ -81,7 +81,8 @@ const plan = ip.propose({ id: "plan", label: "Venice, Florence", basedOn: [pin.i
 npm install @jbvsmo/intent
 ```
 
-Not on npm yet (prepared, publication pending); until then import `src/index.js` directly.
+ESM, no dependencies, no build step. Or import `src/index.js` directly from a copy of the
+repository.
 
 ## Development
 

@@ -15,14 +15,17 @@ this repo's CHANGELOG.md.
 
 ## Rules
 
-1. **Never publish, never tag, never create a release** without the human's explicit go
-   given in that session. `origin` is `git@github.com:jbvsmo/intent.git` (public, created
-   by the human 2026-12-14); this repo's branch is `master` and was pushed on his go the
-   same day ("Push to github"). Pushes of `master` need his word too unless they are
-   plain follow-ups he asked for in chat. The npm name is **`@jbvsmo/intent`** (prepared:
-   `publishConfig.access: public`, `files` = src + API.md + CHANGELOG.md, verify with
-   `npm pack --dry-run`); publishing needs his npm login or a publish token, which the
-   box does not have. License: **MIT** (his choice, 2026-12-14).
+1. **Publishing to npm and tagging releases need the human's explicit go** given in that
+   session (D-0023 answered TOKEN on 2026-12-14: agents publish this and later versions
+   on his word; the first publish, 0.2.0, happened the same day). `origin` is
+   `git@github.com:jbvsmo/intent.git` (public, branch `master`, pushed on his go
+   2026-12-14); plain follow-up pushes he asks for in chat are fine. The npm name is
+   **`@jbvsmo/intent`** (an npm org he owns; the publishing token belongs to his npm user,
+   which the registry records as publisher). To publish: `NPM_TOKEN=$(grep '^NPM_TOKEN='
+   ~/homelab/.env | cut -d= -f2-) bash scripts/publish.sh` on the agent box (the token is
+   in the gitignored `~/homelab/.env`; never print it, never commit it, never put it in
+   `~/.npmrc`). Then `git tag v<version>` on the published commit and push the tag.
+   License: **MIT** (his choice, 2026-12-14).
 2. **Zero runtime dependencies, no build step.** Node's built-in test runner only. The
    browser is not bundled: `src/` is shipped as is (ESM).
 3. **D-0021 rules (they override everything else):** the user-facing trail carries
