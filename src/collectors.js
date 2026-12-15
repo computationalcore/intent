@@ -240,7 +240,9 @@ export function createCollectors(core, page, options = {}) {
     offs.push(page.on("pointerdown", (e) => { notePointer(e); core.bump("click"); }));
     offs.push(page.on("wheel", () => core.bump("scroll")), page.on("scroll", () => core.bump("scroll")));
     offs.push(page.on("keydown", (e) => {
-      if (page.control(e.target)?.type !== "text") return;   // keys are typed into a field; space-to-scroll is not typing
+      // keys are typed into a field; space-to-scroll is not typing, and a field that is never read
+      // (password, payment, opted out) is not counted either: a key count is a length
+      if (!e.target || page.isIgnored(e.target) || page.control(e.target)?.type !== "text") return;
       if (e.key === "Backspace" || e.key === "Delete") core.bump("delete");
       else if (e.key.length === 1 || e.key === "Enter") core.bump("key");
     }));

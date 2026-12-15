@@ -43,6 +43,9 @@ export function createImplicitPrompt(options = {}) {
     ...core,
     start() { running ??= createCollectors(core, page, collectorOptions); return api; },
     stop() { running?.stop(); running = null; return api; },
+    /** The view that is open when the page loads (a tab selected by default): a later click on it
+     *  then counts as going back. Call it once after start(), and whenever your code switches views. */
+    visit(label, context) { running?.visit(label, context); return api; },
     /** Forget everything and let go of the page. */
     destroy() { api.stop(); page.destroy?.(); core.clear(); },
     get collecting() { return !!running; },

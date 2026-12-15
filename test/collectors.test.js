@@ -409,3 +409,17 @@ test("counters: pointer, click, scroll, key and delete events are counted; off b
   assert.deepEqual(core.stats(), { pointer: 2, click: 1, scroll: 2, key: 4, delete: 2, total: 11, last: "touch" });
   assert.equal(core.packet().platform, "hybrid", "the same events tell the device");
 });
+
+test("counters: keys in a password, payment or opted-out field are not counted (a count is a length)", () => {
+  const { page, core } = setup({ counters: true });
+  const pw = el(), card = el(), note = el(), field = el();
+  page.controls.set(pw, ctl(pw, { label: "Password" }));
+  page.controls.set(card, ctl(card, { label: "Card number" }));
+  page.controls.set(note, ctl(note, { label: "Note" }));
+  page.controls.set(field, ctl(field, { label: "Question" }));
+  for (const x of [pw, card, note]) page.ignored.add(x);
+  for (const x of [pw, card, note]) { page.key(x, "a"); page.key(x, "b"); page.key(x, "Backspace"); }
+  page.key(field, "a");
+  assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 1, delete: 0, total: 1, last: null }, "only the field that may be read");
+  assert.equal(core.packet().points.length, 1, "and no point beyond the arrival");
+});

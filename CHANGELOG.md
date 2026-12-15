@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **`visit(label, context?)`** on the browser instance: declare the view that is open when the
+  page loads (a tab selected by default), or one your own code switched to, so that a later
+  click on it counts as going back (`revisited` + the `backtrack` cue). Found while building
+  the demo page: its landing tab never counted as "come back".
+- **Counters skip ignored fields.** Keys typed into password, payment or `data-signal-ignore`
+  fields are no longer counted: a key count is a length. (Points and cues already ignored them.)
+- **Demo page** in `demo/`: a fictional account page driven by the library. A baked-in rule
+  engine turns `packet()` into one suggestion at a time, offered only when `shouldSuggest()`
+  says so; each has the on-demand "How was this picked?" trail; a developer inspector shows
+  `prompt()`, `packet()`, `readiness()`, `auditTrail()` and `stats()` live. Exercises `retract`,
+  Esc, ignored fields and `visit()`. `npm run e2e:demo`: 42 checks, desktop + phone.
+
 ## 0.2.1 (2026-12-14)
 
 - **`retract(pointId | kind, fields)`**: an undone action leaves the trail (unpinned a

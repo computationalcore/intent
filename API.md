@@ -35,6 +35,7 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `on(type, fn)` / `off(type, fn)` | | `point`, `cue`, `propose`, `resolve`, `retract`, `clear`, `count` |
 | `clear()` | | forget everything (rejections included) |
 | `start()` / `stop()` / `destroy` | | lifecycle; `destroy` also restores `history` |
+| `visit(label, context?)` | the instance | the view that is open when the page loads (a tab selected by default), or one your own code switched to: a later click on it counts as going back (`revisited`, `backtrack` cue) |
 
 ## Points (what a person did, in plain words)
 
@@ -117,7 +118,7 @@ the same way, and that id stays off the table too.
 
 `counters: true` counts input per channel (pointer moves, clicks, scroll samples, keys,
 deletes) and the last pointer type; read them with `stats()` or follow `on("count")`.
-Keys and deletes count only inside a text field. They are never turned into points and never ride along in `packet()`. This is the one
+Keys and deletes count only inside a text field that may be read: never in a password, payment or `data-signal-ignore` field (a count is a length). They are never turned into points and never ride along in `packet()`. This is the one
 place the raw stream is visible: for a teaching demo or a debugging session, not for a
 product's user-facing UI.
 

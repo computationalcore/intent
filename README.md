@@ -52,6 +52,22 @@ const plan = ip.propose({ id: "plan", label: "Venice, Florence", basedOn: [pin.i
 // ...the user pins another city: the same id, proposed again, is refreshed in place
 ```
 
+## Demo
+
+`demo/` is a small fictional product page (an account area: Plan, Billing, Security, Help)
+driven by the library, with no model and no hosting: a baked-in rule engine turns `packet()`
+into one suggestion at a time, offered only when `shouldSuggest()` says the moment is
+welcome, and every suggestion answers "How was this picked?" from `explain()`. A developer
+inspector shows `prompt()`, `packet()` and the trail live. No build step; it imports
+`src/index.js` directly.
+
+```sh
+python3 -m http.server 8000     # from the repository root
+# open http://localhost:8000/demo/ and try: choose Pro, open Billing, come back to Plan
+```
+
+Details and the other things to try: [demo/README.md](demo/README.md).
+
 ## What it reads, and what it never reads
 
 | Reads | Never reads |
@@ -88,7 +104,8 @@ repository.
 
 ```
 npm test          # node --test, no install step (Node >= 20)
-npm run e2e       # real headless Chrome through agent-browser
+npm run e2e       # the library in real headless Chrome through agent-browser
+npm run e2e:demo  # the demo page, desktop + phone
 npm run size      # bytes and gzip of src/
 ```
 
@@ -96,9 +113,10 @@ The full API is in [API.md](API.md); changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-v0.2: the library. Next: a demo page with the on-demand "How was this picked?" disclosure,
-and an honest typed-only vs typed + packet eval. Companion to the blog post
-"The interface is the prompt".
+v0.2: the library, and a demo page (`demo/`) with the on-demand "How was this picked?"
+disclosure and a developer inspector. Next: an honest typed-only vs typed + packet eval.
+Companion to the blog post "The interface is the prompt", whose two demos run on this
+library.
 
 ## License
 

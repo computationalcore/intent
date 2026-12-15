@@ -1,0 +1,296 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>intent demo: a page that knows what you already did</title>
+<style>
+  :root { --ink: #1c1f24; --mute: #5b6472; --line: #d9dee6; --bg: #f5f6f8; --card: #fff; --accent: #1f5eff; --ok: #0a7d4a; --dark: #16191f; --dark-ink: #d7dce5; --dark-mute: #8b94a5; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 20px 40px; }
+  header.page { margin-bottom: 16px; }
+  header.page h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+  header.page h1 code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: #e8ebf0; padding: 2px 6px; border-radius: 4px; }
+  header.page p { margin: 0; color: var(--mute); max-width: 72ch; }
+  header.page .try { margin-top: 8px; color: var(--ink); }
+  header.page .try b { font-weight: 600; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+  @media (max-width: 1099px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- the product: a plain account page, nothing in it says "demo" ---------- */
+  .product { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: clip; }
+  .product .bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .product .bar .logo { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg, #2bb673, #1f8f5a); }
+  .product .bar .name { font-weight: 650; }
+  .product .bar .crumb { color: var(--mute); }
+  .product .bar .who { margin-left: auto; color: var(--mute); font-size: 13px; }
+  [role=tablist] { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  [role=tab] { background: none; border: 0; padding: 10px 12px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  [role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  [role=tabpanel]:focus { outline: none; }
+  [role=tabpanel]:focus h3:first-child { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+  [role=tabpanel] { padding: 4px 20px 20px; min-height: 420px; }
+  [role=tabpanel][hidden] { display: none; }
+  #panel-help { max-height: 540px; overflow-y: auto; }   /* help scrolls inside the page: a section counts as read once it is actually in view */
+  section { padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: 0; }
+  h3 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+  p { margin: 0 0 8px; }
+  .hint { color: var(--mute); font-size: 13px; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  legend { font-weight: 600; margin-bottom: 6px; }
+  .radios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 560px) { .radios { grid-template-columns: minmax(0, 1fr); } }
+  .radio { position: relative; display: block; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 10px 34px; cursor: pointer; }
+  .radio input { position: absolute; left: 12px; top: 14px; margin: 0; }
+  .radio:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px #1f5eff22; }
+  .radio b { display: block; font-weight: 600; }
+  .radio span { color: var(--mute); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 10px 0; }
+  .row > label { display: inline-flex; align-items: center; gap: 8px; }
+  select, input[type=text], input:not([type]) { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-width: 100%; }
+  input[type=range] { width: 180px; max-width: 100%; }
+  .price { font-size: 17px; font-weight: 650; transition: background .3s; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+  .price.flash { background: #fff3bf; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.actions :is(th, td):last-child { text-align: right; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .btn:hover { border-color: #b9c1cd; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card-form { display: grid; grid-template-columns: 1fr 110px 110px; gap: 8px; max-width: 420px; }
+  @media (max-width: 560px) { .card-form { grid-template-columns: minmax(0, 1fr) 1fr; } .card-form :first-child { grid-column: 1 / -1; } }
+  .card-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--mute); }
+  .card-form input { width: 100%; }
+  .codes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .codes code { background: #eef1f5; padding: 3px 8px; border-radius: 4px; letter-spacing: .08em; }
+  .session { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .session:last-child { border-bottom: 0; }
+  .session .when { color: var(--mute); font-size: 13px; }
+  .session .btn { margin-left: auto; }
+  textarea { width: 100%; max-width: 560px; min-height: 90px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; display: block; }
+  form[aria-label=Support] label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .attach { margin-top: 8px; font-size: 13px; color: var(--ok); }
+  .attach code { font-size: 12px; }
+  .sent { margin-top: 8px; color: var(--ok); font-weight: 600; }
+  .spotlight { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+
+  /* ---------- the suggestion: one at a time, on demand explained ---------- */
+  .suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; margin: 12px 0 0; padding: 10px 12px; border: 1px solid #c7d4ff; background: #f3f6ff; border-radius: 8px; animation: rise .22s ease-out; }
+  .suggestion[hidden] { display: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .suggestion .label { font-weight: 600; }
+  .suggestion .actions { display: flex; gap: 6px; align-items: center; }
+  .suggestion .why { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 5px 6px; font-size: 13px; }
+  .suggestion .close { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 8px; }
+  .suggestion .trail { grid-column: 1 / -1; margin: 0; padding-top: 8px; border-top: 1px solid #d9e2ff; color: #2a3550; }
+  .suggestion .trail[hidden] { display: none; }
+  @media (max-width: 560px) { .suggestion { grid-template-columns: minmax(0, 1fr); } .suggestion .actions { flex-wrap: wrap; } }
+
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(440px, calc(100vw - 32px)); }
+  dialog::backdrop { background: #0006; }
+  dialog h2 { margin: 0 0 8px; font-size: 17px; }
+  dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; }
+  dialog dt { color: var(--mute); } dialog dd { margin: 0; }
+  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--dark); color: var(--dark-ink); padding: 8px 14px; border-radius: 6px; font-size: 14px; box-shadow: 0 4px 16px #0004; }
+  .toast[hidden] { display: none; }
+
+  /* ---------- the inspector: developer-facing, never part of the product ---------- */
+  details.inspector { background: var(--dark); color: var(--dark-ink); border-radius: 10px; padding: 0; }
+  details.inspector summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14px; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.inspector summary::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ffb224; }
+  details.inspector summary::-webkit-details-marker { display: none; }
+  details.inspector .body { padding: 0 14px 14px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  details.inspector .note { color: var(--dark-mute); margin: 0 0 10px; font: 12px/1.4 system-ui, sans-serif; }
+  .inspector h4 { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dark-mute); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .inspector pre { margin: 0; padding: 8px; background: #0f1116; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: #c9d1dc; }
+  .inspector .kv { display: flex; gap: 8px; flex-wrap: wrap; }
+  .inspector .chip { padding: 2px 8px; border-radius: 999px; background: #2a2f3a; }
+  .inspector .chip.on { background: #1d5c3a; color: #c9f5db; }
+  .inspector .chip.wait { background: #4a3a12; color: #ffe1a3; }
+  .inspector .btn { background: #2a2f3a; border-color: #3a4050; color: var(--dark-ink); font: inherit; padding: 3px 8px; }
+  .inspector .empty { color: var(--dark-mute); }
+
+  footer.page { margin-top: 20px; color: var(--mute); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+</style>
+
+<div class="wrap">
+  <header class="page">
+    <h1><code>intent</code> demo: a page that knows what you already did</h1>
+    <p>A fictional account page. Its suggestions are picked from what you did here, offered only when the library says the moment is welcome, and each one can explain itself.</p>
+    <p class="try">Try: choose <b>Pro</b>, open <b>Billing</b>, then come back to <b>Plan</b>.</p>
+  </header>
+
+  <div class="cols">
+    <!-- ======================= the product ======================= -->
+    <div class="product" aria-label="Fern account">
+      <div class="bar"><span class="logo" aria-hidden="true"></span><span class="name">Fern</span><span class="crumb">Account</span><span class="who">jb@fern.app</span></div>
+      <div role="tablist" aria-label="Account">
+        <button role="tab" id="tab-plan" data-tab="plan" aria-selected="true" aria-controls="panel-plan">Plan</button>
+        <button role="tab" id="tab-billing" data-tab="billing" aria-selected="false" aria-controls="panel-billing" tabindex="-1">Billing</button>
+        <button role="tab" id="tab-security" data-tab="security" aria-selected="false" aria-controls="panel-security" tabindex="-1">Security</button>
+        <button role="tab" id="tab-help" data-tab="help" aria-selected="false" aria-controls="panel-help" tabindex="-1">Help</button>
+      </div>
+
+      <div id="sug" class="suggestion" role="status" data-signal-ignore hidden>   <!-- its own buttons are not intent about the task: accept()/reject() record the answer -->
+        <div class="label" id="sug-label"></div>
+        <div class="actions">
+          <button class="btn primary" id="sug-act"></button>
+          <button class="why" id="sug-why" aria-expanded="false" aria-controls="sug-trail">How was this picked?</button>
+          <button class="close" id="sug-close" aria-label="Dismiss suggestion">×</button>
+        </div>
+        <p class="trail" id="sug-trail" hidden></p>
+      </div>
+
+      <div role="tabpanel" id="panel-plan" data-signal="Plan" aria-labelledby="tab-plan" tabindex="0"><div class="pane">
+        <section>
+          <h3>Subscription</h3>
+          <fieldset>
+            <legend>Plan tier</legend>
+            <div class="radios">
+              <label class="radio"><input type="radio" name="tier" value="starter" data-signal="Starter" checked><b>Starter</b><span>Free. 50 notes, 2 devices.</span></label>
+              <label class="radio"><input type="radio" name="tier" value="pro" data-signal="Pro"><b>Pro</b><span>Unlimited notes, 5 devices, version history.</span></label>
+              <label class="radio"><input type="radio" name="tier" value="team" data-signal="Team"><b>Team</b><span>Everything in Pro, 5 seats, shared spaces.</span></label>
+            </div>
+          </fieldset>
+          <div class="row">
+            <label>Billing period <select id="period" data-signal="Billing period"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+            <output class="price" id="price" for="period"></output>
+          </div>
+          <p class="hint" id="price-note"></p>
+        </section>
+        <section>
+          <h3>Compare plans</h3>
+          <table>
+            <thead><tr><th></th><th>Starter</th><th>Pro</th><th>Team</th></tr></thead>
+            <tbody>
+              <tr><td>Notes</td><td>50</td><td>Unlimited</td><td>Unlimited</td></tr>
+              <tr><td>Devices</td><td>2</td><td>5</td><td>5 per seat</td></tr>
+              <tr><td>Version history</td><td>7 days</td><td>1 year</td><td>Unlimited</td></tr>
+              <tr><td>Price per month</td><td>$0</td><td>$15, or $12 billed yearly</td><td>$29 per seat, or $24 billed yearly</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div></div>
+
+      <div role="tabpanel" id="panel-billing" data-signal="Billing" aria-labelledby="tab-billing" tabindex="0" hidden><div class="pane">
+        <section>
+          <h3>Payment method</h3>
+          <div class="card-form" data-signal-ignore aria-label="Payment method">
+            <label>Card number <input id="card-number" autocomplete="cc-number" inputmode="numeric" placeholder="4242 4242 4242 4242"></label>
+            <label>Expires <input id="card-exp" autocomplete="cc-exp" placeholder="12/29"></label>
+            <label>CVC <input id="card-cvc" autocomplete="cc-csc" placeholder="123"></label>
+          </div>
+          <div class="row"><button class="btn" id="update-card">Update payment method</button><span class="hint">Card fields are marked data-signal-ignore: the library never reads them.</span></div>
+        </section>
+        <section>
+          <h3>Renewal</h3>
+          <div class="row">
+            <label><input type="checkbox" id="renew" checked> Auto-renew</label>
+            <label>Usage alert <input type="range" id="alert" aria-label="Usage alert" min="0" max="100" step="10" value="50"> <output id="alert-out" for="alert">50%</output></label>
+          </div>
+          <p class="hint" id="renew-note"></p>
+        </section>
+        <section>
+          <h3>Invoices</h3>
+          <table class="actions">
+            <thead><tr><th>Date</th><th>Number</th><th>Plan</th><th>Amount</th><th></th></tr></thead>
+            <tbody id="invoices"></tbody>
+          </table>
+          <div class="row"><button class="btn" id="invoices-all">Download all invoices</button></div>
+        </section>
+      </div></div>
+
+      <div role="tabpanel" id="panel-security" data-signal="Security" aria-labelledby="tab-security" tabindex="0" hidden><div class="pane">
+        <section>
+          <h3>Two-factor authentication</h3>
+          <div class="row"><label id="tfa-row"><input type="checkbox" id="tfa"> Two-factor authentication</label></div>
+          <div id="codes" class="codes" hidden></div>
+          <p class="hint" id="tfa-note">Off. Turn it on to get backup codes.</p>
+        </section>
+        <section>
+          <h3>Sessions</h3>
+          <div class="row"><label>Session length <select id="sesslen"><option value="1h">1 hour</option><option value="1d">1 day</option><option value="30d" selected>30 days</option></select></label></div>
+          <div id="sessions"></div>
+          <div class="row"><button class="btn" id="signout-all">Sign out everywhere else</button></div>
+        </section>
+      </div></div>
+
+      <div role="tabpanel" id="panel-help" data-signal="Help" aria-labelledby="tab-help" tabindex="0" hidden><div class="pane">
+        <section>
+          <h3>Refunds</h3>
+          <p>Fern refunds any payment made in the last 30 days. Our <b>refund policy</b>: write to us within 30 days of the charge and the full amount goes back to the original card. Annual plans are refunded for the months not used.</p>
+          <p>Downgrades never create a charge, so there is nothing to refund after moving from Pro to Starter. If a renewal was charged on the day you downgraded, that payment is refunded in full.</p>
+          <ul>
+            <li>Monthly plans: the last payment, if it is under 30 days old.</li>
+            <li>Annual plans: the unused months, counted from the request date.</li>
+            <li>Refunds land in 5 to 10 business days, on the card that paid.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Upgrades and prorating</h3>
+          <p>Moving from Starter to Pro, you pay the difference for the rest of the month. Moving from monthly to annual, the days you already paid are credited. Downgrades take effect at the end of the period.</p>
+          <p>Seats on Team are prorated the same way: add a seat mid-month and pay for the days left. Remove one and the credit waits on the account for the next invoice.</p>
+        </section>
+        <section>
+          <h3>Two-factor recovery</h3>
+          <p>Lost the phone with your authenticator? Backup codes are the way back in. Print them when you turn two-factor on; without them, recovery goes through support and takes up to three days.</p>
+          <p>Each backup code works once. Ten are issued when two-factor is turned on; new ones can be generated from Security, which invalidates the old set.</p>
+        </section>
+        <section>
+          <h3>Export your data</h3>
+          <p>Your notes are yours. Export everything as Markdown or JSON at any time, including after your plan ends. <button class="btn" id="export">Export account data</button></p>
+          <p>Exports include notebooks, tags and version history, in one archive per format. Exports of very large accounts are prepared in the background and emailed when ready.</p>
+        </section>
+        <form aria-label="Support" id="support">
+          <label for="q">Question</label>
+          <textarea id="q" rows="4" placeholder="What can we help with?"></textarea>
+          <div class="row"><button class="btn primary" type="submit">Send question</button><span class="hint" id="q-note"></span></div>
+          <p class="attach" id="attached" hidden></p>
+          <p class="sent" id="sent" hidden></p>
+        </form>
+      </div></div>
+    </div>
+
+    <!-- ======================= developer inspector ======================= -->
+    <details class="inspector" id="insp" data-signal-ignore>   <!-- developer chrome: not what the product's user did -->
+      <summary>Developer inspector</summary>
+      <div class="body">
+        <p class="note">Not part of the product. This is what the library sees, live. Users never see it: they get the suggestion and, on demand, its trail.</p>
+        <h4>readiness <button class="btn" id="insp-reset">Reset</button></h4>
+        <div class="kv" id="insp-ready"></div>
+        <h4>on the table</h4>
+        <pre id="insp-table"></pre>
+        <h4>trail (auditTrail)</h4>
+        <pre id="insp-trail"></pre>
+        <h4>prompt()</h4>
+        <pre id="insp-prompt"></pre>
+        <h4>packet()</h4>
+        <pre id="insp-packet"></pre>
+        <h4>stats() raw input counts, opt-in, never points</h4>
+        <pre id="insp-stats"></pre>
+      </div>
+    </details>
+  </div>
+
+  <footer class="page">
+    <span>Built with <a href="https://github.com/jbvsmo/intent" target="_blank" rel="noopener">@jbvsmo/intent</a> (MIT)</span>
+    <a href="https://www.npmjs.com/package/@jbvsmo/intent" target="_blank" rel="noopener">npm</a>
+    <a href="https://donate.stripe.com/4gM00jbYUdqT2kbf7D2go00" target="_blank" rel="noopener">Buy me a coffee</a>
+  </footer>
+</div>
+
+<dialog id="refund">
+  <h2>Refund request</h2>
+  <dl id="refund-fields"></dl>
+  <p class="hint">The plan, the period and the payment were filled in from what you did on this page.</p>
+  <div class="actions"><button class="btn" id="refund-cancel">Cancel</button><button class="btn primary" id="refund-send">Send request</button></div>
+</dialog>
+<div class="toast" id="toast" hidden></div>
+
+<!-- Cloudflare Web Analytics: no cookies, no PII (repo convention for public pages). Remove this tag when embedding the demo in a page that already has one. -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "067a029f39ad4e998d157beb522349b6"}'></script>
+<script type="module" src="./app.js"></script>
