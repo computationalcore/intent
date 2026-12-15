@@ -29,4 +29,13 @@ echo "publishing $name@$version as $(npm whoami --userconfig "$tmp")"
 npm test
 npm pack --dry-run >/dev/null
 npm publish --userconfig "$tmp"
-npm view "$name@$version" name version license dist.tarball dist.unpackedSize --userconfig "$tmp"
+# the registry may answer 202 and process a new package for a few minutes before serving it
+for _ in $(seq 1 40); do
+  if npm view "$name@$version" name version license dist.tarball dist.unpackedSize --userconfig "$tmp" 2>/dev/null; then
+    echo "published: https://www.npmjs.com/package/$name/v/$version"
+    exit 0
+  fi
+  sleep 15
+done
+echo "publish: $name@$version was accepted but is not visible yet; check https://www.npmjs.com/package/$name" >&2
+exit 1
