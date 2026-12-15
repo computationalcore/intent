@@ -65,7 +65,7 @@ ab hover "h2" >/dev/null                                        # move the point
 
 # 3. choices
 ab click "input[value=annual]" >/dev/null; ab wait 450 >/dev/null
-A "$(has "x[0]==='changed' && x[3]==='chose Annual'")" "radio: chose Annual"
+A "$(has "x[0]==='changed' && x[3]==='chose Annual in Billing period'")" "radio: chose Annual in Billing period (its fieldset legend)"
 ab select "#plan" Pro >/dev/null; ab wait 450 >/dev/null
 A "$(has "x[0]==='changed' && x[3]==='chose Pro in Plan'")" "select: chose Pro in Plan"
 ab uncheck "#renew" >/dev/null; ab wait 450 >/dev/null
@@ -163,8 +163,7 @@ s0=$(ev <<< '(() => JSON.stringify([ip.stats().pointer, ip.stats().click, ip.sta
 ab mouse move 300 300 >/dev/null; ab mouse move 320 330 >/dev/null
 ab click "h2" >/dev/null
 ab scroll down 200 >/dev/null
-ab press Enter >/dev/null
-ab focus "#q" >/dev/null; ab press Backspace >/dev/null
+ab focus "#q" >/dev/null; ab press Enter >/dev/null; ab press Backspace >/dev/null   # keys count when typed in a field
 A "$(TRUE "$(ev <<JS
 (() => { const a = $s0, b = ip.stats(); return b.pointer > a[0] && b.click > a[1] && b.scroll > a[2] && b.key > a[3] && b.delete > a[4] && b.last === "mouse"; })()
 JS

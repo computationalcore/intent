@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 (2026-12-14)
+
+- **`retract(pointId | kind, fields)`**: an undone action leaves the trail (unpinned a
+  city, unticked a box); a point recorded several times loses one. Suggestions still on
+  the table lose it too. New `retract` event.
+- **Choice groups:** a radio inside an ARIA `radiogroup` (or a `fieldset` legend) reads
+  "chose comfort in budget"; a bare one stays "chose Annual". Buttons marked
+  `role="radio"` / `role="checkbox"` are read like native controls.
+- **Raw counts only inside text fields:** space-to-scroll and shortcuts outside an input
+  are no longer "keys typed".
+- First version the blog demos run on. 64 unit + 33 real-browser checks.
+
 ## 0.2.0 (2026-12-14)
 
 First release on npm as `@jbvsmo/intent` (MIT).

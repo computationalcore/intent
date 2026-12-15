@@ -317,6 +317,34 @@ export function createCore(options = {}) {
   }
   const accept = (ref) => resolve(ref, "accepted");
 
+  /** Take a point back: the user undid it (unpinned a city, unticked a box).
+   *  Accepts a point id, or a kind with the same fields it was recorded with.
+   *  A point recorded several times loses one; it is gone when the last one is taken back. */
+  function retract(ref, fields = {}) {
+    expire();
+    let p = null;
+    if (typeof ref === "object" && ref) ref = ref.id;
+    const byId = !Object.keys(fields).length && typeof ref === "string" && /^p\d+$/.test(ref);
+    if (byId) p = pts.find((q) => q.id === ref) || null;
+    else {
+      const label = clip(norm(fields.label), o.maxLabel), context = clip(norm(fields.context), o.maxLabel) || undefined;
+      p = pts.find((q) => q.kind === ref && q.label === label && (q.context || "") === (context || "")) || null;
+    }
+    if (!p) return null;
+    const out = pub(p), remains = p.count > 1;
+    if (remains) p.count--; else pts.splice(pts.indexOf(p), 1);
+    for (const [id, used] of snapshots) {                      // a suggestion still on the table loses it too
+      const s = suggestions.get(id);
+      if (!s || s.outcome) continue;
+      const i = used.findIndex((q) => q.id === p.id);
+      if (i < 0) continue;
+      if (remains) used[i] = { ...out };
+      else { used.splice(i, 1); s.basedOn = s.basedOn.filter((k) => k !== p.id); }
+    }
+    emit("retract", out);
+    return out;
+  }
+
   /** Raw input counts (pointer, click, scroll, key, delete). For diagnostics and demos: never user-facing. */
   function bump(channel, n = 1) {
     if (!Object.hasOwn(counts, channel)) return false;
@@ -375,7 +403,7 @@ export function createCore(options = {}) {
 
   return {
     record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, phrase, groupPhrase,
-    propose, reject, accept, escape, auditTrail, explain, clear,
+    propose, reject, accept, escape, retract, auditTrail, explain, clear,
     bump, stats,
     setLastPointer: (t) => { if (t) lastPointer = String(t); },
     kinds: Object.freeze(Object.keys(defs)),

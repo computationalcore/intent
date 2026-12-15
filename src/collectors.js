@@ -19,7 +19,7 @@
  *   actionTarget(el)     { label, context, nav: "tab" | "anchor" | "view" | null, control, link }
  *                        or null when the click landed on nothing nameable; link = a real
  *                        <a href>, recorded only if no route change follows it
- *   control(el)          { el, type, label, value, context, len?, filled? } | null
+ *   control(el)          { el, type, label, value, context, group?, len?, filled? } | null
  *                        type: text | select | radio | checkbox | value | file
  *   formOf(el)           the <form> around el (or el itself), or null
  *   formLabel(form)
@@ -113,7 +113,7 @@ export function createCollectors(core, page, options = {}) {
     pending.set(c.el, page.soon(() => {
       pending.delete(c.el);
       const detail = c.type === "select" ? ph("chose", c)
-        : c.type === "radio" ? ph("picked", { label: c.value })
+        : c.type === "radio" ? (c.group ? ph("chose", { value: c.value, label: c.group }) : ph("picked", { label: c.value }))
         : c.type === "checkbox" ? ph(c.value ? "turnedOn" : "turnedOff", c)
         : c.type === "file" ? ph("attached", c)
         : ph("setTo", c);
@@ -240,6 +240,7 @@ export function createCollectors(core, page, options = {}) {
     offs.push(page.on("pointerdown", (e) => { notePointer(e); core.bump("click"); }));
     offs.push(page.on("wheel", () => core.bump("scroll")), page.on("scroll", () => core.bump("scroll")));
     offs.push(page.on("keydown", (e) => {
+      if (page.control(e.target)?.type !== "text") return;   // keys are typed into a field; space-to-scroll is not typing
       if (e.key === "Backspace" || e.key === "Delete") core.bump("delete");
       else if (e.key.length === 1 || e.key === "Enter") core.bump("key");
     }));

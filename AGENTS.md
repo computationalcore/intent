@@ -33,7 +33,7 @@ this repo's CHANGELOG.md.
    internals, no surveillance framing. Timing lives in the cue system and is read only
    through `readiness()`. Password and payment fields are never read; typed content
    never leaves its field.
-4. **Before every commit:** `npm test` (61 checks) green; if `src/page.js` or
+4. **Before every commit:** `npm test` (64 checks) green; if `src/page.js` or
    `src/collectors.js` changed, also `npm run e2e` (33 checks, real headless Chrome via
    agent-browser; it refuses to run against a stale server or a broken module). Keep
    browser suites sequential: the box has 2 cores.

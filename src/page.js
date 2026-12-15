@@ -85,11 +85,14 @@ export function sectionOf(el, root = ROOT()) {
   return block && block !== el ? attr(block, "data-signal") || null : null;
 }
 
-const groupOf = (el) => {
-  const set = el.closest("fieldset");
-  const legend = set && set.querySelector("legend");
-  return (legend && norm(legend.textContent)) || attr(el, "name") || null;
-};
+/** The name of a choice group: a <fieldset> legend, an ARIA radiogroup, or the control's name. */
+function groupOf(el) {
+  const legend = el.closest("fieldset")?.querySelector("legend");
+  if (legend && norm(legend.textContent)) return norm(legend.textContent);
+  const rg = el.closest("[role=radiogroup],[role=group]");
+  if (rg) return attr(rg, "aria-label") || attr(rg, "data-signal") || null;
+  return attr(el, "name") || null;
+}
 
 /** Describe a control by type, name and (for choices) the chosen option. Text fields report length only. */
 export function controlOf(el, root = ROOT()) {
@@ -110,8 +113,8 @@ export function controlOf(el, root = ROOT()) {
 
   const out = { el: c, type, label: labelOf(c, root), value: null, context: sectionOf(c, root) };
   if (type === "select") out.value = tag === "SELECT" ? norm(c.selectedOptions?.[0]?.textContent) : norm(c.textContent);
-  else if (type === "radio") { out.value = out.label; out.context = groupOf(c) || out.context; }
-  else if (type === "checkbox") out.value = tag === "INPUT" ? !!c.checked : c.getAttribute("aria-checked") === "true";
+  else if (type === "radio") { out.value = out.label; out.group = groupOf(c); out.context = out.group || out.context; }
+  else if (type === "checkbox") { out.value = tag === "INPUT" ? !!c.checked : c.getAttribute("aria-checked") === "true"; out.group = groupOf(c); }
   else if (type === "value") out.value = tag === "INPUT" ? c.value ?? "" : (attr(c, "aria-valuetext") || c.getAttribute("aria-valuenow") || "");
   if (type === "text") {
     out.len = tag === "INPUT" || tag === "TEXTAREA" ? String(c.value ?? "").length : norm(c.textContent).length;

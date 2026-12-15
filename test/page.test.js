@@ -359,3 +359,22 @@ test("svg: a map's dots and groups name like anything else (SVG keeps its lowerc
   assert.deepEqual(hoverTarget(dot, d), { label: "Florence", context: null });
   assert.equal(controlOf(dot, d), null);
 });
+
+test("choices: ARIA radios and switches built from buttons are read like native ones, with their group", () => {
+  const root = h("div", {},
+    h("div", { class: "seg", role: "radiogroup", "aria-label": "budget" },
+      h("button", { type: "button", role: "radio", "aria-checked": "false" }, text("shoestring")),
+      h("button", { type: "button", role: "radio", "aria-checked": "true" }, text("comfort"))),
+    h("div", { class: "seg", role: "group", "aria-label": "travel by" },
+      h("button", { type: "button", role: "checkbox", "aria-checked": "true" }, text("train"))),
+    h("div", { class: "seg", role: "radiogroup" }, h("button", { role: "radio" }, text("x"))),
+  );
+  const d = doc(root);
+  const [, comfort, train, bare] = root.childNodes[0].childNodes.slice(0, 2).concat(root.childNodes[1].childNodes, root.childNodes[2].childNodes);
+  assert.deepEqual([comfort.tagName, train.tagName, bare.tagName], ["BUTTON", "BUTTON", "BUTTON"]);
+  assert.deepEqual(controlOf(comfort, d), { el: comfort, type: "radio", label: "comfort", value: "comfort", context: "budget", group: "budget" });
+  assert.deepEqual([controlOf(train, d).type, controlOf(train, d).value, controlOf(train, d).group], ["checkbox", true, "travel by"]);
+  assert.equal(controlOf(bare, d).group, null, "no legend, no group label, no name: a bare choice");
+  assert.deepEqual(actionTarget(comfort, d), { control: true }, "the click itself is left to the change event");
+  assert.deepEqual(controlOf(root.childNodes[0], d), null);
+});

@@ -378,3 +378,30 @@ test("counters: raw input per channel, for diagnostics and demos only", () => {
   core.clear();
   assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 0, delete: 0, total: 0, last: null });
 });
+
+test("retract: an undone action leaves the trail; a repeated one loses one of its counts", () => {
+  const { core } = setup({ kinds: { pinned: { phrase: "pinned {label}", context: true } } });
+  const seen = [];
+  core.on("retract", (p) => seen.push(p && p.label));
+  const venice = core.record("pinned", { label: "Venice", context: "Italy" });
+  core.record("pinned", { label: "Florence", context: "Italy" });
+  core.record("clicked", { label: "zoom in" });
+  core.record("clicked", { label: "zoom in" });
+  const plan = core.propose({ id: "plan", label: "P" });
+  assert.equal(core.explain(plan), "How this was picked: you pinned Venice and Florence in Italy and clicked zoom in.");
+  assert.deepEqual(core.retract("pinned", { label: "Venice", context: "France" }), null, "not found: nothing happens");
+  assert.equal(core.retract("nope", { label: "x" }), null);
+  assert.equal(core.retract("pinned", { label: "Venice" }), null, "same label, no context: not the same point");
+  assert.deepEqual(core.retract("pinned", { label: "Venice", context: "Italy" }), { id: venice.id, kind: "pinned", label: "Venice", context: "Italy" });
+  assert.deepEqual(labels(core), ["Florence", "zoom in"]);
+  assert.equal(core.explain(plan), "How this was picked: you pinned Florence in Italy and clicked zoom in.", "a live suggestion loses it too");
+  const zoom = core.packet().points[1];
+  assert.deepEqual(core.retract(zoom.id), { id: zoom.id, kind: "clicked", label: "zoom in" }, "by id; recorded twice: still there");
+  assert.deepEqual(labels(core), ["Florence", "zoom in"]);
+  core.retract(zoom.id);
+  assert.deepEqual(labels(core), ["Florence"]);
+  assert.equal(core.retract(zoom.id), null, "already gone");
+  core.reject(core.propose({ id: "x", label: "X" }));
+  core.retract("pinned", { label: "Florence", context: "Italy" });
+  assert.deepEqual(seen, ["Venice", "zoom in", "zoom in", "Florence"]);
+});

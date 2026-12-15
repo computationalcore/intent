@@ -1,4 +1,4 @@
-# @jbvsmo/intent — API (v0.2)
+# @jbvsmo/intent — API (v0.2.1)
 
 Zero-dependency browser ESM. One instance per tab. Everything stays in memory for the
 life of the tab; `clear()` and `destroy()` are public.
@@ -28,10 +28,11 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `auditTrail(handleOrId)` | `{ points: [{ kind, label, context?, detail?, text }], total }` | rendering the trail yourself |
 | `readiness()` / `shouldSuggest()` | `{ ready, cues, score }` / boolean | *when* to suggest |
 | `reject(ref, reason?)` / `accept(ref)` | boolean | the user's answer, as data |
+| `retract(pointId \| kind, fields)` | the point taken back, or `null` | the user undid something (unpinned a city): it leaves the trail |
 | `record(kind, { label, context?, detail? })` | the point (`{ id, kind, label, context?, detail? }`) | your own signals |
 | `addCue(name)` / `clearCue(name)` | | your own timing signals |
 | `stats()` | `{ pointer, click, scroll, key, delete, total, last }` | raw input counts: diagnostics and demos, opt-in (`counters: true`) |
-| `on(type, fn)` / `off(type, fn)` | | `point`, `cue`, `propose`, `resolve`, `clear`, `count` |
+| `on(type, fn)` / `off(type, fn)` | | `point`, `cue`, `propose`, `resolve`, `retract`, `clear`, `count` |
 | `clear()` | | forget everything (rejections included) |
 | `start()` / `stop()` / `destroy` | | lifecycle; `destroy` also restores `history` |
 
@@ -43,7 +44,7 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `revisited` | went back to FAQ | a view seen before, or a section left and read again |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
-| `changed` | chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, date, file |
+| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, date, file; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
 | `filled` | filled in Question | a text field was committed non-empty (the field's name, never its content) |
 | `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars, skipped for select-all) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
@@ -56,6 +57,11 @@ ones (`maxPoints`); `prompt()` drops the least telling first until it fits `budg
 In `explain()`, a run of the same kind is listed once: *"you looked at Venice and
 Florence, pinned Rome"*. The list wording is `phrases["group:<kind>"]`, or derived from
 the kind's own wording.
+
+**Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context })`,
+takes a point back when the user undoes the action, so the trail never claims something
+that is no longer true. A point recorded several times loses one; suggestions still on
+the table lose it too.
 
 **Your own kinds.** A product has its own vocabulary (pins, exclusions, places explored).
 Register it once and `record()` it like any other point:
@@ -111,7 +117,7 @@ the same way, and that id stays off the table too.
 
 `counters: true` counts input per channel (pointer moves, clicks, scroll samples, keys,
 deletes) and the last pointer type; read them with `stats()` or follow `on("count")`.
-They are never turned into points and never ride along in `packet()`. This is the one
+Keys and deletes count only inside a text field. They are never turned into points and never ride along in `packet()`. This is the one
 place the raw stream is visible: for a teaching demo or a debugging session, not for a
 product's user-facing UI.
 
@@ -138,7 +144,7 @@ for mouse and pen: a touchscreen sends no rest signal and nothing is inferred fr
 ## Tests
 
 ```
-npm test          # node --test, 61 checks, no install (Node >= 20)
+npm test          # node --test, 64 checks, no install (Node >= 20)
 npm run e2e       # real headless Chrome through agent-browser, 33 checks
 npm run size      # bytes and gzip of src/
 ```

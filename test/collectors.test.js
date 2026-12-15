@@ -82,6 +82,16 @@ test("clicks: a real link is recorded only when no route change follows it", () 
   assert.deepEqual(points(core).at(-1), ["clicked", "Docs", null, null]);
 });
 
+test("choices: an ARIA radio group names its group; a bare radio does not", () => {
+  const { page, core } = setup();
+  const a = el(), b = el();
+  page.controls.set(a, ctl(a, { type: "radio", label: "comfort", value: "comfort", group: "budget", context: "budget" }));
+  page.controls.set(b, ctl(b, { type: "radio", label: "Annual", value: "Annual", context: null }));
+  page.change(a); page.advance(300);
+  page.change(b); page.advance(300);
+  assert.deepEqual(points(core).slice(1), [["changed", "comfort", null, "chose comfort in budget"], ["changed", "Annual", null, "chose Annual"]]);
+});
+
 test("choices: a select, a checkbox, a radio, a slider and a file input each become one plain sentence", () => {
   const { page, core } = setup();
   const sel = el(), chk = el(), radio = el(), range = el(), file = el();
@@ -394,6 +404,7 @@ test("counters: pointer, click, scroll, key and delete events are counted; off b
   page.key(field, "Enter");
   page.key(field, "Backspace"); page.key(field, "Delete");
   page.key(field, "ArrowLeft");                                 // a navigation key is neither text nor deletion
+  page.key(el(), "a"); page.key(el(), "Backspace"); page.key(el(), "Enter");   // outside any field: space-to-scroll, shortcuts: not typing
   page.key(field, "z", { ctrl: true });                         // a shortcut, not a typed character... still a key press
   assert.deepEqual(core.stats(), { pointer: 2, click: 1, scroll: 2, key: 4, delete: 2, total: 11, last: "touch" });
   assert.equal(core.packet().platform, "hybrid", "the same events tell the device");
