@@ -111,7 +111,7 @@ function showTab(name, focus = false) {
     $("#tab-" + t).tabIndex = t === name ? 0 : -1;
     $("#panel-" + t).hidden = t !== name;
   }
-  if (focus) $("#panel-" + name).focus();
+  if (focus) $("#tab-" + name).focus();                     // keyboard focus follows a programmatic switch, to the tab itself
 }
 for (const b of $$("[role=tab]")) {
   b.addEventListener("click", () => showTab(b.dataset.tab));
@@ -191,18 +191,22 @@ const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values
 function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) consumed.add(p.id); return p; }
 const isLive = (s) => s && !settled.has(s.id);
 
-const MODEL = { minGapMs: 3000, backoffMs: 30000 };   // one call at a time, never a burst, and a rest after a failure
+const MODEL = { minGapMs: 3000, backoffMs: 30000, waitMs: 45000 };   // one call at a time, never a burst, a rest after a failure, never a long wait
 async function decide() {
   const pkt = ip.packet(), narrative = ip.narrative();
   if (model.use && model.base && model.model && !model.busy && Date.now() - model.lastAt >= (model.until || 0)) {
     model.busy = true; model.lastAt = Date.now(); model.calls++;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), MODEL.waitMs);
+    const fetchTimed = (u, init) => fetch(u, { ...init, signal: ctl.signal });
     try {
-      const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetch);
+      const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetchTimed);
+      clearTimeout(timer);
       model.error = null; model.exchange = { request: d.request, response: d.raw };
       return d;
     } catch (err) {
+      clearTimeout(timer);
       model.error = String(err.message || err); model.exchange = { error: model.error };
-      model.until = Date.now() + MODEL.backoffMs;   // the endpoint said no (quota, rate, junk): let it rest, local engine meanwhile
+      model.until = Date.now() + MODEL.backoffMs;   // the endpoint said no, or was too slow: local engine meanwhile
     } finally { model.busy = false; }
   }
   return localDecide(pkt, product);
@@ -239,12 +243,17 @@ function showStep(step) {
   setWhy(false);
   renderAssistant(); renderInspector();
 }
+let gotIt = 0;                                           // a bare acknowledgement leaves on its own
 function renderAssistant() {
   const card = $("#card"), say = $("#say");
   card.hidden = ui.phase === "quiet";
+  clearTimeout(gotIt);
+  const bare = ui.phase === "step" && !ui.stepS;
+  if (bare) gotIt = setTimeout(() => { if (ui.phase === "step" && !ui.stepS) quiet(); }, 3200);
+  $("#close-top").hidden = ui.phase === "quiet" || ui.phase === "reasons" || bare;
   $("#assistant").hidden = ui.phase === "quiet";           // no box on the page while the assistant has nothing to say or ask
   say.hidden = !(ui.phase === "ask" || ui.phase === "clarify" || ui.phase === "alts" && ui.typing);
-  $("#clarify-row").hidden = !(ui.phase === "reading" || ui.phase === "step");
+  $("#clarify-row").hidden = !(ui.phase === "step" && !!ui.stepS);
   $("#ask").hidden = ui.phase !== "ask";
   $("#yesno").hidden = ui.phase !== "reading";
   $("#step").hidden = ui.phase !== "step" || !ui.stepS;
@@ -311,6 +320,7 @@ $("#alt-chips").addEventListener("click", (e) => {
 $("#type-it").addEventListener("click", () => { ui.typing = true; ui.phase = "alts"; renderAssistant(); $("#say-input").focus(); });   // the line, when they want it
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.phase === "ask" || ui.phase === "alts" || ui.phase === "clarify")) quiet(); });   // a question, a list of maybes or an open line can be left
 $("#ask-fern").addEventListener("click", () => clarify());
+$("#close-top").addEventListener("click", () => { if (isLive(ui.stepS)) ip.reject(ui.stepS); if (isLive(ui.readingS)) ip.reject(ui.readingS); quiet(); });
 $("#something-else").addEventListener("click", () => clarify());
 $("#say-cancel").addEventListener("click", () => quiet());
 $("#doit").addEventListener("click", () => {
@@ -381,6 +391,7 @@ $("#insp").open = matchMedia("(min-width: 1100px)").matches;
 {                                                      // a model can be armed from the URL (a local proxy holds the key): never the key itself
   const q = new URLSearchParams(location.search);
   if (q.get("base")) { $("#m-base").value = q.get("base"); $("#m-model").value = q.get("model") || ""; $("#m-use").checked = q.get("use") === "1"; $("#model-form").dispatchEvent(new Event("input")); model.use = q.get("use") === "1"; }
+  if (+q.get("wait") > 0) MODEL.waitMs = +q.get("wait") * 1000;   // a slow endpoint may be given more rope (tests)
 }
 for (const ev of ["point", "cue", "resolve", "retract", "clear"]) ip.on(ev, renderInspector);
 setInterval(renderInspector, 400);

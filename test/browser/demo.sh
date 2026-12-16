@@ -115,6 +115,19 @@ ab click "#tab-security" >/dev/null; ab wait 300 >/dev/null; back; ab click "#ta
 A "$(TRUE "$(ev <<< '(() => window.__fern.ip.packet().patterns.some((x) => x.kind === "loop") && window.__fern.phase() === "ask" && document.getElementById("ask").textContent === "Not finding it? What are you looking for?")()' | tail -1)")" "going in circles between three views: the library names it, the assistant asks one short question"
 ab press Escape >/dev/null; ab wait 150 >/dev/null
 
+# 9b. the fallback: the product's own Ask button opens the line; a bare acknowledgement leaves on its own; every card can be closed
+ab press Escape >/dev/null; ab wait 150 >/dev/null
+A "$(TRUE "$(ev <<< '(() => getComputedStyle(document.getElementById("assistant")).display === "none" && !document.getElementById("ask-fern").closest("[hidden]") && !!document.getElementById("ask-fern"))()' | tail -1)")" "quiet: no box anywhere on the page; Ask Fern is the product's own button"
+ab click "#ask-fern" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => !document.getElementById("say").hidden && document.activeElement.id === "say-input" && document.getElementById("card").hidden === false)()' | tail -1)")" "Ask Fern: the line opens, focused"
+ab fill "#say-input" "sdasa" >/dev/null; ab press Enter >/dev/null; ab wait 300 >/dev/null
+A "$(TRUE "$(ev <<< '(() => document.getElementById("reading").textContent === "you said “sdasa”. Got it." && document.getElementById("close-top").hidden)()' | tail -1)")" "a statement that matches no step: acknowledged in place, nothing to click"
+ab wait 3600 >/dev/null
+A "$(TRUE "$(ev <<< '(() => getComputedStyle(document.getElementById("assistant")).display === "none")()' | tail -1)")" "and the acknowledgement leaves by itself"
+ab click "input[value=pro]" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null; ab wait 400 >/dev/null; ab click "#close-top" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => getComputedStyle(document.getElementById("assistant")).display === "none" && window.__fern.ip.packet().resolved.some((r) => r.outcome === "rejected"))()' | tail -1)")" "a reading with a step: the top × closes it and records the dismissal"
+ab click "#insp-reset" >/dev/null; ab wait 200 >/dev/null
+
 # 10. a real model in the loop (fake OpenAI-compatible endpoint): the narrative is what it reads; it can only cite what happened
 ab fill "#m-base" "http://127.0.0.1:$MPORT/v1" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab fill "#m-key" "test" >/dev/null; ab check "#m-use" >/dev/null; ab wait 150 >/dev/null
 back; ab wait 500 >/dev/null

@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key}, method="POST")
         t0 = time.time()
         try:
-            with urllib.request.urlopen(req, timeout=90) as res:
+            with urllib.request.urlopen(req, timeout=args.timeout) as res:
                 status, data = res.status, res.read()
         except urllib.error.HTTPError as e:
             status, data = e.code, e.read()
@@ -94,8 +94,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8769)
-    ap.add_argument("--bind", default="127.0.0.1")   # another device on a private network needs the LAN/tailnet address here
-    ap.add_argument("--upstream", default="https://api.z.ai/api/paas/v4")
+    ap.add_argument("--bind", default="127.0.0.1")
+    ap.add_argument("--timeout", type=int, default=200)   # slow endpoints queue for minutes before the first byte   # another device on a private network needs the LAN/tailnet address here
+    ap.add_argument("--upstream", default="https://api.z.ai/api/coding/paas/v4")   # the coding-plan endpoint pi itself uses; the pay-as-you-go one is /api/paas/v4
     ap.add_argument("--key-file", default="~/.pi/agent/auth.json")
     ap.add_argument("--key-path", default="zai.key")
     args = ap.parse_args()

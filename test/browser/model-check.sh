@@ -15,7 +15,7 @@ sleep 0.7
 ab() { agent-browser "$@" --session "$S" 2>&1 | tail -1; }
 ev() { agent-browser eval --stdin --session "$S" 2>&1 | tail -1 | tr -d '\\'; }
 str() { ev <<< "$1" | sed 's/^"//; s/"$//'; }
-ARM="?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1"; [ "${NOMODEL:-0}" = "1" ] && ARM=""
+ARM="?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1&wait=${WAIT:-170}"; [ "${NOMODEL:-0}" = "1" ] && ARM=""
 ab open "http://127.0.0.1:$PORT/demo/$ARM" >/dev/null; ab set viewport 1440 900 >/dev/null; ab wait 1200 >/dev/null
 ab errors --clear >/dev/null
 ev <<'JS' >/dev/null
@@ -25,7 +25,7 @@ PREV=0
 show() {   # $1 = title: wait for a new model call, then for what the assistant did with it
   local t=0 calls
   while [ $t -lt 20 ]; do calls=$(str '(() => window.__fern.model.calls)()'); [ "$calls" -gt "$PREV" ] && break; sleep 1; t=$((t+1)); done
-  t=0; while [ $t -lt 25 ]; do [ "$(str '(() => window.__fern.phase())()')" != "quiet" ] && break; sleep 1; t=$((t+1)); done
+  t=0; while [ $t -lt $(( ${WAIT:-170} + 15 )) ]; do [ "$(str '(() => window.__fern.phase())()')" != "quiet" ] && break; [ "$(str '(() => window.__fern.model.error)()')" != "null" ] && break; sleep 1; t=$((t+1)); done
   sleep 1
   PREV=$(str '(() => window.__fern.model.calls)()')
   echo "### $1  [waited $((t+1))s, call $PREV]"

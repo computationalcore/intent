@@ -29,8 +29,6 @@
   [role=tablist] { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   [role=tab] { background: none; border: 0; padding: 10px 12px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
   [role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-  [role=tabpanel]:focus { outline: none; }
-  [role=tabpanel]:focus h3:first-child { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
   [role=tabpanel] { padding: 4px 20px 20px; min-height: 420px; }
   [role=tabpanel][hidden] { display: none; }
   #panel-help { max-height: 540px; overflow-y: auto; }   /* help scrolls inside the page: a section counts as read once it is actually in view */
@@ -92,6 +90,9 @@
   .assistant .yesno, .assistant .step, .assistant .alts, .assistant .reasons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 8px 2px; }
   .assistant .why { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 5px 6px; font-size: 13px; }
   .assistant .close { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 8px; margin-left: auto; }
+  .assistant .close#close-top { position: absolute; top: 4px; right: 4px; margin: 0; }
+  .assistant { position: relative; }
+  .assistant #close-top[hidden] { display: none; }
   .assistant .trail { margin: 2px 8px 6px; padding-top: 8px; border-top: 1px solid #d9e2ff; color: #2a3550; }
   .assistant .mute { color: var(--mute); font-size: 13px; }
   .assistant .chip { border: 1px solid #c7d4ff; background: #f3f6ff; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
@@ -150,7 +151,7 @@
         <button role="tab" id="tab-help" data-tab="help" aria-selected="false" aria-controls="panel-help" tabindex="-1">Help</button>
       </div>
 
-      <div role="tabpanel" id="panel-plan" data-signal="Plan" aria-labelledby="tab-plan" tabindex="0"><div class="pane">
+      <div role="tabpanel" id="panel-plan" data-signal="Plan" aria-labelledby="tab-plan"><div class="pane">
         <section>
           <h3>Subscription</h3>
           <fieldset>
@@ -181,7 +182,7 @@
         </section>
       </div></div>
 
-      <div role="tabpanel" id="panel-billing" data-signal="Billing" aria-labelledby="tab-billing" tabindex="0" hidden><div class="pane">
+      <div role="tabpanel" id="panel-billing" data-signal="Billing" aria-labelledby="tab-billing" hidden><div class="pane">
         <section>
           <h3>Payment method</h3>
           <div class="card-form" data-signal-ignore aria-label="Payment method">
@@ -209,7 +210,7 @@
         </section>
       </div></div>
 
-      <div role="tabpanel" id="panel-security" data-signal="Security" aria-labelledby="tab-security" tabindex="0" hidden><div class="pane">
+      <div role="tabpanel" id="panel-security" data-signal="Security" aria-labelledby="tab-security" hidden><div class="pane">
         <section>
           <h3>Two-factor authentication</h3>
           <div class="row"><label id="tfa-row"><input type="checkbox" id="tfa"> Two-factor authentication</label></div>
@@ -224,7 +225,7 @@
         </section>
       </div></div>
 
-      <div role="tabpanel" id="panel-help" data-signal="Help" aria-labelledby="tab-help" tabindex="0" hidden><div class="pane">
+      <div role="tabpanel" id="panel-help" data-signal="Help" aria-labelledby="tab-help" hidden><div class="pane">
         <section>
           <h3>Refunds</h3>
           <p>Fern refunds any payment made in the last 30 days. Our <b>refund policy</b>: write to us within 30 days of the charge and the full amount goes back to the original card. Annual plans are refunded for the months not used.</p>
@@ -263,6 +264,7 @@
     <div class="assist-wrap">
       <section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore hidden>
         <div id="card" hidden>
+          <button class="close" id="close-top" aria-label="Close">×</button>
           <p class="reading" id="reading"></p>
           <div class="yesno" id="yesno" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></div>
           <div class="step" id="step" hidden>

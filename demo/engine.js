@@ -94,7 +94,8 @@ export function parseJSON(text) {
 
 /** Any OpenAI-compatible chat endpoint. The key lives in the caller's memory only. */
 export async function modelDecide(pkt, narrative, cfg, fetchImpl = globalThis.fetch) {
-  const body = { model: cfg.model, temperature: 0, messages: [
+  const noThinking = /z\.ai|bigmodel\.cn/i.test(cfg.base) ? { thinking: { type: "disabled" } } : {};   // z.ai reasoning models: a reading must not think for a minute
+  const body = { model: cfg.model, temperature: 0, ...noThinking, messages: [
     { role: "system", content: SYSTEM },
     { role: "user", content: JSON.stringify({ narrative, packet: pkt }) },
   ] };

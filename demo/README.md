@@ -18,7 +18,7 @@ npm run e2e:demo                   # 32 checks in headless Chrome, desktop + iPh
 bash demo/try.sh                   # serves the demo on :8767 and a key proxy on :8769, prints the URL to open
 ```
 
-The proxy (`scripts/model-proxy.py`) reads the key from `MODEL_KEY` or from this pi
+The proxy (`scripts/model-proxy.py`, default upstream = the coding-plan endpoint this pi install uses, `https://api.z.ai/api/coding/paas/v4`) reads the key from `MODEL_KEY` or from this pi
 installation's `~/.pi/agent/auth.json` (`zai.key`), attaches it server-side, and forwards to
 any OpenAI-compatible upstream (`--upstream`, default z.ai). The page gets only the base URL
 and model name, through the URL (`?base=…&model=…&use=1`), never the key. One call at a
