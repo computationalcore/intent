@@ -17,7 +17,7 @@ python3 scripts/model-proxy.py --port "$MPORT" --bind "$BIND" ${UPSTREAM:+--upst
 trap 'kill $S $M 2>/dev/null; pkill -P $M 2>/dev/null' EXIT
 sleep 0.7
 HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"; [ -n "$HOST" ] || HOST="127.0.0.1"
-Q="?base=http://$HOST:$MPORT/v1&model=$MODEL&use=1"
+Q="?base=http://$HOST:$MPORT/v1&model=$MODEL&use=1&wait=${WAIT:-170}"   # z.ai queues for a minute or more: the local reading shows at once, the model gets this long to revise it
 echo "demo, model armed : http://$HOST:$PORT/demo/$Q"
 echo "  (on this machine : http://127.0.0.1:$PORT/demo/?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1 )"
 echo "model status      : curl -s http://127.0.0.1:$MPORT/v1/status"
