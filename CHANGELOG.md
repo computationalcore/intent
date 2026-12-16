@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-15)
 
 - **`visit(label, context?)`** on the browser instance: declare the view that is open when the
   page loads (a tab selected by default), or one your own code switched to, so that a later
@@ -13,6 +13,7 @@
   says so; each has the on-demand "How was this picked?" trail; a developer inspector shows
   `prompt()`, `packet()`, `readiness()`, `auditTrail()` and `stats()` live. Exercises `retract`,
   Esc, ignored fields and `visit()`. `npm run e2e:demo`: 42 checks, desktop + phone.
+  Not part of the npm tarball (it imports `src/` from the repository).
 
 ## 0.2.1 (2026-12-14)
 
