@@ -192,24 +192,40 @@ function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) 
 const isLive = (s) => s && !settled.has(s.id);
 
 const MODEL = { minGapMs: 3000, backoffMs: 30000, waitMs: 45000 };   // one call at a time, never a burst, a rest after a failure, never a long wait
-async function decide() {
+/** The local reading, at once. */
+function decideLocal() { return localDecide(ip.packet(), product); }
+/** The model's reading, whenever it lands: a slow endpoint must not hold the moment hostage. */
+let decideSeq = 0;
+async function decideModel(seq) {
   const pkt = ip.packet(), narrative = ip.narrative();
-  if (model.use && model.base && model.model && !model.busy && Date.now() - model.lastAt >= (model.until || 0)) {
-    model.busy = true; model.lastAt = Date.now(); model.calls++;
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), MODEL.waitMs);
-    const fetchTimed = (u, init) => fetch(u, { ...init, signal: ctl.signal });
-    try {
-      const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetchTimed);
-      clearTimeout(timer);
-      model.error = null; model.exchange = { request: d.request, response: d.raw };
-      return d;
-    } catch (err) {
-      clearTimeout(timer);
-      model.error = String(err.message || err); model.exchange = { error: model.error };
-      model.until = Date.now() + MODEL.backoffMs;   // the endpoint said no, or was too slow: local engine meanwhile
-    } finally { model.busy = false; }
-  }
-  return localDecide(pkt, product);
+  if (!(model.use && model.base && model.model) || model.busy || Date.now() - model.lastAt < (model.until || 0)) return null;
+  model.busy = true; model.lastAt = Date.now(); model.calls++;
+  renderInspector();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), MODEL.waitMs);
+  const fetchTimed = (u, init) => fetch(u, { ...init, signal: ctl.signal });
+  try {
+    const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetchTimed);
+    clearTimeout(timer);
+    model.error = null; model.exchange = { request: d.request, response: d.raw, ms: Date.now() - model.lastAt };
+    return d;
+  } catch (err) {
+    clearTimeout(timer);
+    model.error = String(err.message || err); model.exchange = { error: model.error };
+    model.until = Date.now() + MODEL.backoffMs;   // the endpoint said no, or was too slow: local engine meanwhile
+    return null;
+  } finally { model.busy = false; renderInspector(); }
+}
+/** Replace what is on the table with the model's reading (only while the same card is up and unanswered). */
+function applyModel(d, seq) {
+  if (!d || seq !== decideSeq || ui.phase === "quiet" || !isLive(ui.readingS)) return;
+  const local = ui.decision;
+  if (d.reading && local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
+  if (!d.reading) { ui.decision = { ...(local || {}), modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }
+  ui.decision = { ...d, revised: true, local: local ? { reading: local.reading, step: local.step && local.step.label } : null };
+  ui.readingS = ip.propose({ id: "reading:model" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
+  ui.stepS = null;
+  if (d.confidence !== "low" && d.step) showStep(d.step); else { ui.phase = "reading"; renderAssistant(); }
+  renderInspector();
 }
 
 function quiet() { ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
@@ -275,7 +291,9 @@ function onCue(type) {
   if ((ui.phase !== "quiet" && !(ui.phase === "ask" && ui.wrongStreak < 2)) || (ui.cooldown && type !== "cue")) return;
   if (!ip.shouldSuggest()) return;
   if (ui.wrongStreak >= 2) return askInstead();
-  decide().then((d) => { ui.decision = d; renderInspector(); offer(d); });
+  const seq = ++decideSeq;
+  offer(decideLocal());
+  if (model.use && model.base && model.model) decideModel(seq).then((d) => applyModel(d, seq));
 }
 const renewOff = (p) => p.kind === "changed" && p.detail === "turned Auto-renew off";
 ip.visit("Plan", "Account");                            // the tab open at load: coming back to it is going back
@@ -351,7 +369,10 @@ $("#say").addEventListener("submit", (e) => {
   if (ui.phase !== "quiet" && isLive(ui.stepS)) ip.reject(ui.stepS);      // they spoke instead: what was on the table is moot
   const p = ip.record("stated", { label: text });
   ui.wrongStreak = 0; ui.cooldown = false;
-  decide().then((d) => { ui.decision = d; if (d.stated && p) consumed.add(p.id); renderInspector(); offer(d); });
+  const seq = ++decideSeq;
+  const d = decideLocal();
+  ui.decision = d; if (d.stated && p) consumed.add(p.id); renderInspector(); offer(d);
+  if (model.use && model.base && model.model) decideModel(seq).then((m) => applyModel(m, seq));
 });
 
 /* ---------------- developer inspector ---------------- */
@@ -369,7 +390,9 @@ function renderInspector() {
   const r = ip.readiness(), pkt = ip.packet(), st = ip.stats();
   const d = ui.decision ? { ...ui.decision, request: undefined, raw: undefined, others: ui.decision.others && ui.decision.others.map((o) => o.reading) } : null;
   const resting = model.until > Date.now() ? `, resting ${Math.ceil((model.until - Date.now()) / 1000)}s` : "";
-  $("#insp-decision").textContent = (model.use ? `model ${model.error ? "ERROR: " + model.error + " (local engine used" + resting + ")" : model.calls ? "answered" : "armed, no call yet"}` : "local engine") + "\n" + JSON.stringify(d, null, 2);
+  const last = model.exchange && model.exchange.ms ? `, last answer ${Math.round(model.exchange.ms / 1000)} s` : "";
+  const tag = !model.use ? "local engine" : ui.decision && ui.decision.revised ? "MODEL reading (it replaced the local one)" + last : ui.decision && ui.decision.modelAgreed ? "model agreed with the local reading" + last : ui.decision && ui.decision.modelSays ? `model says ${ui.decision.modelSays}` : model.error ? "ERROR: " + model.error + " (local reading shown" + resting + ")" : model.busy ? "model thinking (local reading shown meanwhile)" : "model armed";
+  $("#insp-decision").textContent = tag + "\n" + JSON.stringify(d, null, 2);
   $("#insp-exchange").textContent = model.exchange ? JSON.stringify(model.exchange, null, 2) : "(no model call yet)";
   const ready = $("#insp-ready");
   ready.replaceChildren(
@@ -398,4 +421,4 @@ setInterval(renderInspector, 400);
 renderInspector();
 
 /* test hooks (test/browser/demo.sh) */
-window.__fern = { ip, state, ui, model, hooks, STEPS, decide, localDecide, product, wrongStreak: () => ui.wrongStreak, phase: () => ui.phase, settled: () => [...settled] };
+window.__fern = { ip, state, ui, model, hooks, STEPS, decideLocal, decideModel, applyModel, localDecide, product, wrongStreak: () => ui.wrongStreak, phase: () => ui.phase, settled: () => [...settled] };
