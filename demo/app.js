@@ -1,20 +1,24 @@
-/* Fern account: a small fictional product page driven by intent.
+/* Fern account: a small fictional product page with an assistant that reads what you are doing.
  *
- * This is the product's own code. The library is imported once and used through its
- * public API: it turns what the person does (names of things clicked, choices, sections
- * read, typing rhythm) into points. A baked-in rule engine here turns those points into
- * ONE suggestion at a time, offered only when ip.shouldSuggest() says the moment is
- * welcome, and every suggestion can explain itself on demand through ip.explain().
- * The developer inspector shows packet(), prompt(), readiness() and the trail: that part
- * is for developers, never for the product's users.
+ * The library (src/) turns what the person does into points and names the shapes they make.
+ * engine.js turns those into a decision: a reading of what they seem to be doing, a confidence,
+ * one small next step or one short question. This file is the product: its state and controls,
+ * the assistant's flow, the inspector, and the hook for a real model (any OpenAI-compatible
+ * endpoint). No build step, no hosting, the key never leaves this tab's memory.
  *
- * No model, no hosting, no build step: the "decision model" is the RULES list below. */
+ * The assistant's contract with the person:
+ *   - it speaks only when the library says the moment is welcome (a cue, off autopilot);
+ *   - what it says is a guess, shown as one ("Looks like you're …"), confirmed or corrected with one tap;
+ *   - after two wrong guesses it stops guessing and asks;
+ *   - their own words outrank everything observed;
+ *   - every next step can explain itself, and a dismissal says why: not now, wrong, or wasn't on purpose. */
 import intent from "../src/index.js";
+import { localDecide, modelDecide, STEPS } from "./engine.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-/* ---------------- the product's own state (none of this is the library's business) ---------------- */
+/* ---------------- the product's own state ---------------- */
 const TIERS = {
   starter: { name: "Starter", monthly: 0, annual: 0 },
   pro: { name: "Pro", monthly: 15, annual: 12 },
@@ -26,7 +30,7 @@ const INVOICES = [          // this account was Pro until Nov 20, then downgrade
   { date: "Oct 15, 2026", no: "INV-0034", plan: "Pro", amount: "$15.00" },
 ];
 const DEFAULTS = () => ({
-  tier: "starter", period: "monthly", autoRenew: true, alert: 50, tfa: false, sesslen: "30d", attached: null, sent: false, drafting: false,
+  tier: "starter", period: "monthly", autoRenew: true, alert: 50, tfa: false, sesslen: "30d", attached: null, sent: false, drafting: false, codes: [],
   sessions: [
     { id: "here", name: "This device", when: "signed in just now" },
     { id: "lap", name: "Work laptop", when: "2 days ago" },
@@ -38,8 +42,8 @@ const paid = () => TIERS[state.tier].monthly > 0;
 const lastPayment = () => INVOICES.find((i) => i.amount !== "$0.00");
 const money = (n) => "$" + n;
 
-/* ---------------- the library: one instance for the tab, reading right away ---------------- */
-const ip = intent({ pointer: true, counters: true });   // pointer: desktop hover rests; counters: the inspector's raw counts
+/* ---------------- the library: one instance for the tab ---------------- */
+const ip = intent({ pointer: true, counters: true });
 
 /* ---------------- product rendering ---------------- */
 function renderPrice() {
@@ -54,7 +58,7 @@ function renderRenewal() {
   $("#renew").checked = state.autoRenew;
   $("#renew").disabled = !paid();
   $("#renew-note").textContent = paid()
-    ? (state.autoRenew ? `Renews on the 15th of each ${state.period === "monthly" ? "month" : "year"}.` : `Auto-renew is off. The plan ends on Jan 15, 2027; your notes stay readable, export stays open.`)
+    ? (state.autoRenew ? `Renews on the 15th of each ${state.period === "monthly" ? "month" : "year"}.` : "Auto-renew is off. The plan ends on Jan 15, 2027; your notes stay readable, export stays open.")
     : "Starter is free: nothing renews.";
   $("#alert").value = state.alert;
   $("#alert-out").textContent = state.alert + "%";
@@ -87,8 +91,8 @@ const invoiceText = (no) => { const i = INVOICES.find((x) => x.no === no); retur
 const invoicesText = () => "Fern, all invoices\n\n" + INVOICES.map((i) => `${i.no}  ${i.date}  ${i.plan}  ${i.amount}`).join("\n") + "\n";
 const accountJson = () => JSON.stringify({ product: "Fern", exported: new Date().toISOString().slice(0, 10), plan: TIERS[state.tier].name, period: state.period, autoRenew: state.autoRenew, usageAlert: state.alert + "%", twoFactor: state.tfa, sessionLength: state.sesslen, sessions: state.sessions.map((s) => s.name), notes: "(your notes would be here)" }, null, 2) + "\n";
 
-/* A file download. The test replaces this so headless Chrome never downloads. */
-const hooks = { save: null };
+/* Downloads and toasts. The tests replace save() and fetch() so headless Chrome never downloads or leaves the box. */
+const hooks = { save: null, fetch: null };
 function save(text, name, type = "text/plain") {
   if (hooks.save) return hooks.save(text, name, type);
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -97,8 +101,9 @@ function save(text, name, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); }
+function spotlight(el) { el.classList.add("spotlight"); el.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => el.classList.remove("spotlight"), 2600); }
 
-/* ---------------- tabs (in-page views: the library records them as "opened Billing in Account") ---------------- */
+/* ---------------- tabs ---------------- */
 const TABS = ["plan", "billing", "security", "help"];
 function showTab(name, focus = false) {
   for (const t of TABS) {
@@ -106,7 +111,7 @@ function showTab(name, focus = false) {
     $("#tab-" + t).tabIndex = t === name ? 0 : -1;
     $("#panel-" + t).hidden = t !== name;
   }
-  if (focus) $("#panel-" + name).focus();       // programmatic switches (a suggestion's action) move focus with them
+  if (focus) $("#panel-" + name).focus();
 }
 for (const b of $$("[role=tab]")) {
   b.addEventListener("click", () => showTab(b.dataset.tab));
@@ -119,13 +124,13 @@ for (const b of $$("[role=tab]")) {
   });
 }
 
-/* ---------------- controls: the product reacts; the library watches on its own ---------------- */
+/* ---------------- controls ---------------- */
 for (const r of $$("input[name=tier]")) r.addEventListener("change", () => { state.tier = r.value; renderPrice(); renderRenewal(); });
 $("#period").addEventListener("change", (e) => { state.period = e.target.value; renderPrice(); renderRenewal(); });
-let lastOff = null;                                   // the point "turned Auto-renew off", so an undone change leaves the trail
+let lastOff = null;                                   // the point "turned Auto-renew off": an undone change leaves the story
 $("#renew").addEventListener("change", (e) => {
   state.autoRenew = e.target.checked;
-  if (state.autoRenew && lastOff) { ip.retract(lastOff.id); lastOff = null; }   // the user undid it: the trail must not claim it any more
+  if (state.autoRenew && lastOff) { ip.retract(lastOff.id); lastOff = null; }
   renderRenewal();
 });
 $("#alert").addEventListener("input", (e) => { state.alert = +e.target.value; renderAlert(); });
@@ -147,136 +152,222 @@ $("#support").addEventListener("submit", (e) => {
   $("#sent").hidden = false;
 });
 
-/* ---------------- the rule engine: points in, one suggestion out ---------------- */
-const nav = (x) => x.kind === "navigated" || x.kind === "revisited";
-const tierChoice = (x) => x.kind === "changed" && /^chose (Pro|Team) in Plan tier$/.test(x.detail || "");
-const billSeen = (x) => nav(x) && x.label === "Billing";
-const backToPlan = (x) => x.kind === "revisited" && x.label === "Plan";
-const refundSignal = (x) => (x.kind === "read" && x.label === "Refunds") || (x.kind === "selected" && /refund/.test(x.label));
-const tfaSignal = (x) => x.kind === "read" && x.label === "Two-factor recovery";
-const renewOff = (x) => x.kind === "changed" && x.detail === "turned Auto-renew off";
-const helpRead = (x) => x.kind === "read" && x.context === "Help";
-
-/* Order = priority. when(points): does this suggestion follow from what the person did?
- * basis(points): the points it draws on, and the only ones ip.explain() will ever list. */
-const RULES = [
-  { id: "attach", action: "Attach",
-    label: () => "Attach what you already looked at to this question",
-    when: (p) => state.drafting && !state.attached && p.some(helpRead),      // a question in progress (a product fact, not a focus: clicking this suggestion must not void it)
-    basis: (p) => p.filter(helpRead),
-    run(s, trail) { state.attached = trail; renderAttached(); toast("Attached: support sees what you looked at, nothing you typed"); } },
-  { id: "annual", action: "Switch",
-    label: () => `Switch to annual billing: ${TIERS[state.tier].name} at ${money(TIERS[state.tier].annual)} / month, two months free`,
-    when: (p) => paid() && state.period === "monthly" && p.some(billSeen) && (p.some(tierChoice) || p.some(backToPlan)),
-    basis: (p) => p.filter((x) => tierChoice(x) || billSeen(x) || backToPlan(x)),
-    run() { state.period = "annual"; renderTier(); renderPrice(); renderRenewal(); showTab("plan", true); flash(); } },
-  { id: "refund", action: "Start",
-    label: () => `Start a refund request for your last payment (${lastPayment().amount})`,
-    when: (p) => p.some(refundSignal),
-    basis: (p) => p.filter(refundSignal),
-    run() { openRefund(); } },
-  { id: "tfa", action: "Show me",
-    label: () => "Turn on two-factor authentication",
-    when: (p) => !state.tfa && p.some(tfaSignal),
-    basis: (p) => p.filter(tfaSignal),
-    run() { showTab("security", true); spotlight($("#tfa-row")); } },
-  { id: "export", action: "Export",
-    label: () => "Export your notes before the plan ends",
-    when: (p) => !state.autoRenew && paid() && p.some(renewOff),
-    basis: (p) => p.filter(renewOff),
-    run() { save(accountJson(), "fern-account.json", "application/json"); toast("Account data exported"); } },
-];
-const labelOf = (rule) => rule.label();
-
-let live = null;            // { rule, s }: the suggestion on the screen
-let held = null;            // a rule whose moment has not come yet (no cue: the person is mid-flow)
-let cooldown = false;       // right after an accept or a dismiss: the next one waits for a fresh cue
-const settled = new Set();  // ids the person already answered; the library refuses them for good, this keeps the UI in step
-
-function evaluate(type) {
-  const points = ip.packet().points;
-  if (live) {
-    held = null;
-    if (!live.rule.when(points)) {                                   // what it drew on was taken back (an undone change)
-      live = null; $("#sug").hidden = true; setWhy(false);
-      return evaluate(type);                                        // the next candidate, if any
-    }
-    live.s = ip.propose({ id: live.rule.id, label: labelOf(live.rule), basedOn: live.rule.basis(points).map((x) => x.id) });   // live refresh
-    renderSuggestion(); renderInspector(); return;
-  }
-  const rule = RULES.find((r) => !settled.has(r.id) && r.when(points)) || null;
-  if (!rule) { held = null; renderInspector(); return; }
-  if (ip.shouldSuggest() && !(cooldown && type !== "cue")) {   // the library says the moment is welcome: a pause, a backtrack, an undo
-    live = { rule, s: ip.propose({ id: rule.id, label: labelOf(rule), basedOn: rule.basis(points).map((x) => x.id) }) };
-    held = null;
-    renderSuggestion();
-  } else held = rule;
-  renderInspector();
-}
-function renderSuggestion() {
-  $("#sug-label").textContent = live.s.label;
-  $("#sug-act").textContent = live.rule.action;
-  const fresh = $("#sug").hidden || $("#sug").dataset.id !== live.s.id;
-  $("#sug").dataset.id = live.s.id;
-  if (fresh) setWhy(false);                                   // a new suggestion starts with its trail closed: on demand only
-  $("#sug").hidden = false;
-  if (!fresh) renderTrail();                                  // a refreshed one keeps the disclosure as the person left it
-  renderInspector();
-}
-function setWhy(open) { $("#sug-why").setAttribute("aria-expanded", String(open)); $("#sug-trail").hidden = !open; if (!open) $("#sug-trail").textContent = ""; renderTrail(); }
-function renderTrail() { if ($("#sug-why").getAttribute("aria-expanded") === "true") $("#sug-trail").textContent = live ? ip.explain(live.s) : ""; }
-function flash() { $("#price").classList.add("flash"); setTimeout(() => $("#price").classList.remove("flash"), 1600); }
-function spotlight(el) { el.classList.add("spotlight"); el.querySelector("input").focus(); setTimeout(() => el.classList.remove("spotlight"), 2600); }
+/* ---------------- what a step does ---------------- */
+const ACT = {
+  compare() {
+    const t = TIERS[state.tier];
+    $("#compare-rows").innerHTML = `<tr><th></th><th>Monthly</th><th>Annual</th></tr>
+      <tr><th>Per month</th><td>${money(t.monthly)}</td><td>${money(t.annual)}</td></tr>
+      <tr><th>Per year</th><td>${money(t.monthly * 12)}</td><td>${money(t.annual * 12)}</td></tr>`;
+    $("#compare-note").textContent = `Annual is ${money((t.monthly - t.annual) * 12)} less over a year, paid up front. Downgrade any time: the unused months are refunded.`;
+    $("#compare").showModal();
+  },
+  refund() { openRefund(); },
+  tfa() { showTab("security", true); spotlight(state.tfa ? $("#codes") : $("#tfa-row")); if (!state.tfa) $("#tfa").focus(); },
+  attach(s) { state.attached = ip.auditTrail(s).points.map((x) => x.text); renderAttached(); toast("Attached: support sees what you looked at, nothing you typed"); showTab("help"); spotlight($("#support")); },
+  export() { save(accountJson(), "fern-account.json", "application/json"); toast("Account data exported"); },
+  invoices() { save(invoicesText(), "fern-invoices.txt"); toast("Invoices downloaded"); },
+  plans() { showTab("plan", true); spotlight($("#panel-plan table")); },
+  none() {},
+};
+$("#compare-keep").addEventListener("click", () => $("#compare").close());
+$("#compare-switch").addEventListener("click", () => { state.period = "annual"; renderTier(); renderPrice(); renderRenewal(); $("#compare").close(); toast("Switched to annual billing"); });
 function openRefund() {
   const last = lastPayment(), t = TIERS[state.tier];
   $("#refund-fields").innerHTML = `<dt>Plan</dt><dd>${t.name}, ${state.period === "monthly" ? "billed monthly" : "billed yearly"}</dd><dt>Last payment</dt><dd>${last.date}, ${last.no}, ${last.amount}</dd><dt>To</dt><dd>the original card</dd>`;
   $("#refund").showModal();
 }
-
-/* run(s, trail): the action. s is the suggestion handle (already accepted when run starts), trail the plain
- * words of the points it drew on: the same list ip.explain() shows. */
-$("#sug-act").addEventListener("click", () => {
-  if (!live) return;
-  const { rule, s } = live, trail = ip.auditTrail(s).points.map((x) => x.text);
-  ip.accept(s);                                              // accept settles it; the resolve event hides it
-  rule.run(s, trail);
-});
-$("#sug-close").addEventListener("click", () => ip.reject(live.s));
-$("#sug-why").addEventListener("click", () => setWhy($("#sug-why").getAttribute("aria-expanded") !== "true"));
 $("#refund-cancel").addEventListener("click", () => $("#refund").close());
 $("#refund-send").addEventListener("click", () => { $("#refund").close(); toast("Refund request sent for " + lastPayment().no); });
 
-ip.on("point", (p) => { if (renewOff(p)) lastOff = p; evaluate("point"); });
-ip.on("cue", () => { cooldown = false; evaluate("cue"); });
-ip.on("retract", () => evaluate("retract"));
-ip.on("resolve", ({ id }) => { settled.add(id); if (live?.s.id === id) { live = null; held = null; $("#sug").hidden = true; setWhy(false); } cooldown = true; evaluate("resolve"); });
-ip.on("clear", () => { live = null; held = null; cooldown = false; settled.clear(); lastOff = null; $("#sug").hidden = true; setWhy(false); });
+/* ---------------- the assistant ---------------- */
+const settled = new Set();                              // ids the person already answered
+const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others: [], wrongStreak: 0, cooldown: false };
+const model = { base: "", model: "", key: "", use: false, error: null, calls: 0, exchange: null };
+let offerSeq = 0;                                       // readings without a stable id (their words, a model's) get a fresh one each time
+const consumed = new Set();                           // stated points already acted on (a statement is read once)
+const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values(TIERS).map((t) => t.name), period: () => state.period, tfa: () => state.tfa, autoRenew: () => state.autoRenew, settled: (id) => settled.has(id), consumed: (id) => consumed.has(id) };
+/** The person confirmed a reading: their word now, and not a new request. */
+function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) consumed.add(p.id); return p; }
+const isLive = (s) => s && !settled.has(s.id);
 
-/* ---------------- developer inspector: what the library sees, live ---------------- */
+async function decide() {
+  const pkt = ip.packet(), narrative = ip.narrative();
+  if (model.use && model.base && model.model) {
+    model.calls++;
+    try {
+      const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetch);
+      model.error = null; model.exchange = { request: d.request, response: d.raw };
+      return d;
+    } catch (err) { model.error = String(err.message || err); model.exchange = { error: model.error }; }
+  }
+  return localDecide(pkt, product);
+}
+
+function quiet() { ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
+let askedLoop = false;                                  // "not finding it?" is asked once per circle, and a reading outranks it
+function askInstead(text) {
+  ui.phase = "ask"; ui.readingS = null; ui.stepS = null;
+  if (text === undefined) askedLoop = false;
+  $("#ask").textContent = text || "Not reading this right. What do you need?";
+  renderAssistant();
+  $("#say-input").focus();
+}
+function offer(d) {
+  if (!d) return;
+  if (!d.reading) { if (d.ask && !askedLoop) { askedLoop = true; askInstead(d.ask); } return; }
+  askedLoop = false;
+  ui.decision = d; ui.others = d.others || [];
+  const fresh = !d.id || d.stated || d.source === "model";   // not one of the engine's named readings: never "answered before"
+  ui.readingS = ip.propose({ id: d.id && !fresh ? "reading:" + d.id : "reading:" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
+  if (!ui.readingS) return;                              // this reading was answered before: never again
+  ui.phase = d.confidence === "low" ? "reading" : "step";
+  ui.stepS = null;
+  if (ui.phase === "step" && d.step) showStep(d.step);
+  renderAssistant(); renderInspector();
+}
+function showStep(step) {
+  const d = ui.decision, fresh = !d || !d.id || d.stated || d.source === "model";
+  ui.stepS = step ? ip.propose({ id: step.id || "step:" + (fresh ? ++offerSeq : d.id), label: step.label, basedOn: step.basedOn || [] }) : null;
+  ui.phase = "step";
+  setWhy(false);
+  renderAssistant(); renderInspector();
+}
+function renderAssistant() {
+  const card = $("#card");
+  card.hidden = ui.phase === "quiet";
+  $("#ask").hidden = ui.phase !== "ask";
+  $("#yesno").hidden = ui.phase !== "reading";
+  $("#step").hidden = ui.phase !== "step" || !ui.stepS;
+  $("#alts").hidden = ui.phase !== "alts";
+  $("#reasons").hidden = ui.phase !== "reasons";
+  const reading = $("#reading");
+  reading.hidden = !ui.readingS || ui.phase === "alts";
+  if (ui.readingS) {
+    reading.textContent = ui.readingS.label + (ui.phase === "step" && !ui.stepS ? ". Got it." : ".");
+    reading.classList.toggle("stated", !!(ui.decision && ui.decision.stated));
+  }
+  if (ui.stepS) $("#doit").textContent = ui.stepS.label;
+  if (ui.phase === "alts") $("#alt-chips").innerHTML = ui.others.map((o, i) => `<button class="chip" data-alt="${i}">${o.reading}</button>`).join("");
+}
+function setWhy(open) { $("#why").setAttribute("aria-expanded", String(open)); $("#trail").hidden = !open; if (!open) $("#trail").textContent = ""; else if (ui.stepS) $("#trail").textContent = ip.explain(ui.stepS); }
+
+function onCue(type) {
+  // a question on the table yields to whatever reading the next cue produces; after two wrong guesses it does not
+  if ((ui.phase !== "quiet" && !(ui.phase === "ask" && ui.wrongStreak < 2)) || (ui.cooldown && type !== "cue")) return;
+  if (!ip.shouldSuggest()) return;
+  if (ui.wrongStreak >= 2) return askInstead();
+  decide().then((d) => { ui.decision = d; renderInspector(); offer(d); });
+}
+const renewOff = (p) => p.kind === "changed" && p.detail === "turned Auto-renew off";
+ip.visit("Plan", "Account");                            // the tab open at load: coming back to it is going back
+ip.on("point", (p) => { if (renewOff(p)) lastOff = p; onCue("point"); });
+ip.on("cue", () => { ui.cooldown = false; onCue("cue"); });
+ip.on("retract", () => { if (ui.stepS && !ui.stepS.basedOn.length) quiet(); });     // "wasn't on purpose" emptied its basis
+ip.on("resolve", ({ id, outcome }) => {
+  settled.add(id); ui.cooldown = true;
+  const isStep = ui.stepS && ui.stepS.id === id, isReading = ui.readingS && ui.readingS.id === id;
+  if (isStep && outcome === "rejected" && isLive(ui.readingS)) ip.reject(ui.readingS);   // a dismissed step settles its reading too
+  if (isStep && outcome === "rejected" || (isReading && ui.phase === "reading" && outcome === "rejected")) quiet();   // Esc, No, a dismissal: the card leaves
+});
+ip.on("clear", () => { settled.clear(); consumed.clear(); ui.wrongStreak = 0; ui.cooldown = false; lastOff = null; quiet(); });
+
+$("#yes").addEventListener("click", () => {
+  const s = ui.readingS;
+  if (!isLive(s) || !ui.decision) return;
+  ip.accept(s);
+  confirm(s);                                           // confirmed: now it is their word, and it outranks everything observed
+  ui.readingS = s; ui.wrongStreak = 0;
+  if (ui.decision.step) showStep(ui.decision.step); else { ui.phase = "step"; renderAssistant(); }
+});
+$("#no").addEventListener("click", () => {
+  const s = ui.readingS;
+  if (!isLive(s) || !ui.decision) return;
+  ui.readingS = s;
+  ip.reject(s, "wrong");
+  ui.wrongStreak++;
+  if (ui.wrongStreak >= 2) return askInstead();
+  if (ui.others.length) { ui.phase = "alts"; renderAssistant(); } else askInstead("Rather what? Tell me in a few words.");
+});
+$("#alt-chips").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-alt]");
+  if (!b) return;
+  const o = ui.others[+b.dataset.alt];
+  const s = ip.propose({ id: "reading:" + o.id, label: o.reading, basedOn: o.basedOn || [] });
+  if (!s) return;
+  ip.accept(s); confirm(s); ui.wrongStreak = 0;
+  ui.readingS = s;
+  if (o.step) { ui.decision = { ...ui.decision, id: o.id, step: o.step }; showStep(o.step); } else { ui.phase = "step"; renderAssistant(); }
+});
+$("#type-it").addEventListener("click", () => { ui.phase = "quiet"; quiet(); $("#say-input").focus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.phase === "ask" || ui.phase === "alts")) quiet(); });   // a question or a list of maybes can be left
+$("#doit").addEventListener("click", () => {
+  if (!isLive(ui.stepS) || !ui.decision) return;
+  const d = ui.decision, s = ui.stepS, r = ui.readingS;
+  if (isLive(r)) { ip.accept(r); confirm(r); }          // acting on it confirms the reading
+  ip.accept(s);
+  quiet();
+  ACT[d.step && ACTS_safe(d.step.act) ? d.step.act : "none"](s);
+});
+const ACTS_safe = (a) => typeof a === "string" && Object.hasOwn(ACT, a);
+$("#why").addEventListener("click", () => setWhy($("#why").getAttribute("aria-expanded") !== "true"));
+$("#close").addEventListener("click", () => { ui.phase = "reasons"; renderAssistant(); });
+$("#reasons").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-reason]");
+  if (!b) return;
+  const reason = b.dataset.reason;
+  if (isLive(ui.stepS)) ip.reject(ui.stepS, reason);
+  if (isLive(ui.readingS)) ip.reject(ui.readingS, reason);
+  if (reason === "wrong") ui.wrongStreak++;
+  if (ui.wrongStreak >= 2) askInstead(); else quiet();
+});
+$("#say").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("#say-input").value.trim();
+  if (!text) return;
+  $("#say-input").value = "";
+  if (ui.phase !== "quiet" && isLive(ui.stepS)) ip.reject(ui.stepS);      // they spoke instead: what was on the table is moot
+  const p = ip.record("stated", { label: text });
+  ui.wrongStreak = 0; ui.cooldown = false;
+  decide().then((d) => { ui.decision = d; if (d.stated && p) consumed.add(p.id); renderInspector(); offer(d); });
+});
+
+/* ---------------- developer inspector ---------------- */
+for (const b of $$("[data-itab]")) b.addEventListener("click", () => {
+  for (const x of $$("[data-itab]")) x.setAttribute("aria-selected", String(x === b));
+  for (const p of $$("[data-ipanel]")) p.hidden = p.dataset.ipanel !== b.dataset.itab;
+});
+$("#model-form").addEventListener("input", () => {
+  model.base = $("#m-base").value.trim(); model.model = $("#m-model").value.trim(); model.key = $("#m-key").value.trim();
+});
+$("#m-use").addEventListener("change", (e) => { model.use = e.target.checked; model.error = null; renderInspector(); });
+$("#model-form").addEventListener("submit", (e) => e.preventDefault());
 function chip(cls, text) { const s = document.createElement("span"); s.className = "chip " + cls; s.textContent = text; return s; }
 function renderInspector() {
-  const r = ip.readiness(), pkt = ip.packet(), st = ip.stats(), ready = $("#insp-ready");
+  const r = ip.readiness(), pkt = ip.packet(), st = ip.stats();
+  const d = ui.decision ? { ...ui.decision, request: undefined, raw: undefined, others: ui.decision.others && ui.decision.others.map((o) => o.reading) } : null;
+  $("#insp-decision").textContent = (model.use ? `model ${model.error ? "ERROR: " + model.error + " (local engine used)" : model.calls ? "answered" : "armed, no call yet"}` : "local engine") + "\n" + JSON.stringify(d, null, 2);
+  $("#insp-exchange").textContent = model.exchange ? JSON.stringify(model.exchange, null, 2) : "(no model call yet)";
+  const ready = $("#insp-ready");
   ready.replaceChildren(
-    chip(r.ready ? "on" : r.cues.length ? "wait" : "", r.ready ? "ready: suggest" : r.cues.length ? "busy: typing or tab hidden" : "waiting: no cue"),
-    ...r.cues.map((c) => chip("", "cue " + c)),
-    chip("", "platform " + pkt.platform), chip("", "route " + pkt.route),
+    chip(r.ready ? "on" : r.cues.length ? "wait" : "", r.ready ? "ready" : r.cues.length ? "busy" : "waiting: no cue"),
+    ...r.cues.map((c) => chip("", "cue " + c)), chip("", "platform " + pkt.platform), chip("", "route " + pkt.route),
+    chip(ui.wrongStreak ? "wait" : "", "wrong guesses " + ui.wrongStreak + "/2"),
   );
-  $("#insp-table").textContent = live ? `on the table [${live.s.id}] ${live.s.label}\nbased on: ${live.s.basedOn.join(", ") || "nothing"}`
-    : held ? `held until a cue [${held.id}] ${labelOf(held)}` : "nothing on the table";
-  $("#insp-trail").textContent = live ? JSON.stringify(ip.auditTrail(live.s), null, 2) : "(no suggestion on the table)";
-  $("#insp-prompt").textContent = ip.prompt() || "(empty until something was done)";
+  $("#insp-trail").textContent = ui.stepS ? JSON.stringify(ip.auditTrail(ui.stepS), null, 2) : "(nothing on the table)";
+  $("#insp-prompt").textContent = ip.narrative() || "(nothing to read yet)";
+  $("#insp-features").textContent = JSON.stringify(ip.features(), null, 2);
   $("#insp-packet").textContent = JSON.stringify(pkt, null, 2);
   $("#insp-stats").textContent = `pointer ${st.pointer} · click ${st.click} · scroll ${st.scroll} · key ${st.key} · delete ${st.delete} · last ${st.last ?? "none"}`;
 }
-$("#insp-reset").addEventListener("click", () => { Object.assign(state, DEFAULTS()); ip.clear(); renderAll(); });
+$("#insp-reset").addEventListener("click", () => { Object.assign(state, DEFAULTS()); model.exchange = null; model.calls = 0; ip.clear(); renderAll(); });
 
 /* ---------------- boot ---------------- */
 renderAll();
-ip.visit("Plan", "Account");                                   // the tab that is open at load: coming back to it is going back
-$("#insp").open = matchMedia("(min-width: 1100px)").matches;    // side by side on a desktop, folded under the product on a phone
+$("#insp").open = matchMedia("(min-width: 1100px)").matches;
 for (const ev of ["point", "cue", "resolve", "retract", "clear"]) ip.on(ev, renderInspector);
-setInterval(renderInspector, 400);                                 // cues lapse on their own: the readiness chips must too
+setInterval(renderInspector, 400);
 renderInspector();
 
 /* test hooks (test/browser/demo.sh) */
-window.__fern = { ip, state, RULES, hooks, live: () => live && { id: live.s.id, label: live.s.label }, held: () => held && held.id, settled: () => [...settled] };
+window.__fern = { ip, state, ui, model, hooks, STEPS, decide, localDecide, product, wrongStreak: () => ui.wrongStreak, phase: () => ui.phase, settled: () => [...settled] };

@@ -21,13 +21,17 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 
 | Call | Returns | For |
 |---|---|---|
-| `packet()` | `{ v, platform, route, points[], resolved[] }` | a rule engine, or JSON into a model call |
-| `prompt()` | one text line, or `""` when nothing was done | prepend / inject into any model's context |
+| `packet()` | `{ v, platform, route, points[], patterns[], resolved[] }` | a rule engine, or JSON into a model call |
+| `narrative()` | the story in words: the points, then **Patterns:** the shapes they make, then the answers given, then the framing | what a model reads (no length limit) |
+| `prompt()` | the same story within `budgetChars` (600 ≈ 150 tokens), or `""` when nothing was done | prepend / inject into any model's context |
+| `patterns()` | `[{ kind, label?, context?, text, support: [ids], strength }]` | the shapes: `reconsidering`, `loop`, `dead-end`, `rereading`, `weighing`, `drafts` |
+| `features()` | counts for a classifier: views, returns, reads, changes, selections, drafts erased, hover rests, cues fired, shapes per kind | a decision model, never a user |
 | `propose({ id, label, basedOn? })` | a suggestion handle (or `null` if that id was settled) | putting a suggestion on the table: it can be explained, and once settled it never comes back. A live id proposed again is refreshed in place |
 | `explain(handleOrId)` | `"How this was picked: you opened Pricing, read Refunds and selected “refund policy”."` | the on-demand disclosure next to a suggestion |
 | `auditTrail(handleOrId)` | `{ points: [{ kind, label, context?, detail?, text }], total }` | rendering the trail yourself |
 | `readiness()` / `shouldSuggest()` | `{ ready, cues, score }` / boolean | *when* to suggest |
-| `reject(ref, reason?)` / `accept(ref)` | boolean | the user's answer, as data |
+| `reject(ref, reason?)` / `accept(ref)` | boolean | the user's answer, as data. Reasons `not-now`, `wrong`, `accidental` get canonical wording; `accidental` also takes the suggestion's premises out of the story (`retract`s its `basedOn`) |
+| `sanitizeProposal(output, packet)` | `{ id, label, basedOn? }` or `null` | what a model may hand back: `basedOn` keeps only ids that exist in the packet, so a model can never invent a trail |
 | `retract(pointId \| kind, fields)` | the point taken back, or `null` | the user undid something (unpinned a city): it leaves the trail |
 | `record(kind, { label, context?, detail? })` | the point (`{ id, kind, label, context?, detail? }`) | your own signals |
 | `addCue(name)` / `clearCue(name)` | | your own timing signals |
@@ -50,10 +54,31 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars, skipped for select-all) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
 | `edited` | started and erased a draft in Question · started the Contact form and left it unfinished | edit friction, content-free |
+| `stated` | said “lower the bill without losing my notes” | **you** call `record("stated", …)` with words the person chose to give you (a line they typed on purpose, a reading they confirmed). Weight 6: outranks everything observed, and leads `explain()` |
 
 Same kind + label + context merge into one point. The packet keeps the 12 most telling
-ones (`maxPoints`); `prompt()` drops the least telling first until it fits `budgetChars`
-(600 ≈ 150 tokens). Points expire after `windowMs` (2 min); rejections never do.
+ones (`maxPoints`), with one rule on top: **what a shape rests on is relevant by
+definition**, so a point a pattern cites comes back into the packet even when the cap had
+evicted it (the least telling point no shape cites makes room). `prompt()` drops the least
+telling items first until it fits `budgetChars` (600 ≈ 150 tokens): light points, then
+shapes by strength, then heavy points; the answers and the framing stay. Points expire
+after `windowMs` (2 min); rejections never do.
+
+**Patterns are shapes, not intents.** They name what the actions *look like*, in neutral
+words, and they never read content or show timing:
+
+| pattern | text | when |
+|---|---|---|
+| `reconsidering` | went back to Plan after changing something there · went back to Plan 2 times | a view returned to twice, or once after changing something in it |
+| `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice |
+| `dead-end` | opened Security but left right away | a view opened for the first time and left within `quickMs` (1.5 s) without doing anything there |
+| `rereading` | read Refunds more than once | a section read again on the same stay in its view, or twice anyway (coming back to a tab re-reads its section; that alone is not re-reading) |
+| `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing | two or more hover rests on options of one named group (desktop) |
+| `drafts` | erased 2 drafts in Question | a draft erased more than once in the same field |
+
+Every pattern lists its `support`: the point ids it rests on. The packet marks each point
+with the patterns that cite it, so a model or a rule can rank by shape. The landing view is
+never a dead end; a view left in no time at all is the page switching, not the person.
 
 In `explain()`, a run of the same kind is listed once: *"you looked at Venice and
 Florence, pinned Rome"*. The list wording is `phrases["group:<kind>"]`, or derived from
@@ -135,6 +160,31 @@ under `collectors: {}`.
 Platform-aware: `platform` is `desktop` / `touch` / `hybrid` once a pointer has shown
 itself, else the device's own capability hint, else `unknown`. Hover rests only count
 for mouse and pen: a touchscreen sends no rest signal and nothing is inferred from it.
+
+## What it does not know
+
+It records what happened, never why. "You clicked Refunds" is true even when the cat did
+it. The inference belongs to your rule engine or your model, and the library exists to make
+that guess cheap to show, cheap to correct and cheap to ignore:
+
+- the story is framed for the model as **hints, not instructions** ("some may be
+  accidental; if unsure, ask one short question or offer one small next step, never both");
+- the trail shows the premises, so the person can catch a false one;
+- a dismissal can say **why** (`not-now`, `wrong`, `accidental`), and `accidental` removes
+  the premise the suggestion was built on;
+- the person's own words are a point of their own (`stated`) that outranks everything
+  observed;
+- confidence should scale with the cost of the guess: the library suggests, it never acts.
+
+## Plugging a model
+
+Send `narrative()` and `packet()` to any model; ask for `{ reading, confidence, step: { label,
+basedOn }, ask }` (the demo's `engine.js` has the system prompt and an OpenAI-compatible
+adapter). Run what comes back through `sanitizeProposal(output, packet)` before
+`propose()`: unknown `basedOn` ids are dropped, so `explain()` can only ever list what
+actually happened, and a proposal citing nothing real gets the honest trail "this
+suggestion did not use anything you did on this page". For a classifier, `features()` gives
+the counts (views, returns, shapes per kind, cues fired) without a single word of content.
 
 ## In Node
 

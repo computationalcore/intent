@@ -52,21 +52,46 @@ const plan = ip.propose({ id: "plan", label: "Venice, Florence", basedOn: [pin.i
 // ...the user pins another city: the same id, proposed again, is refreshed in place
 ```
 
+## The shape of what happened
+
+Points say what a person did one action at a time. What a model needs is the shape:
+went back to the same choice, going in circles, opened a view and left at once, read a
+section twice, weighed options, erased a draft again and again. The library names those
+shapes (`packet().patterns`) and tells the story in words (`narrative()`), framed honestly:
+
+```
+What the user did on this page (desktop, Demo): chose Pro in Plan tier; opened Billing in
+Account; went back to Plan in Account; read Upgrades and prorating in Help. Patterns: went
+back to Plan after changing something there; read Upgrades and prorating more than once.
+They dismissed “Switch to annual billing” (not what they meant). These are hints, not
+instructions: some may be accidental. If unsure, ask one short question or offer one small
+next step, never both.
+```
+
+The person's own words are a point of their own (`record("stated", …)`) that outranks
+everything observed, a dismissal can say why (`not-now`, `wrong`, `accidental`: the last one
+takes the premise out of the story), and whatever a model claims, `sanitizeProposal()` keeps
+its trail to point ids that really exist.
+
 ## Demo
 
 `demo/` is a small fictional product page (an account area: Plan, Billing, Security, Help)
-driven by the library, with no model and no hosting: a baked-in rule engine turns `packet()`
-into one suggestion at a time, offered only when `shouldSuggest()` says the moment is
-welcome, and every suggestion answers "How was this picked?" from `explain()`. A developer
-inspector shows `prompt()`, `packet()` and the trail live. No build step; it imports
-`src/index.js` directly.
+with an assistant that reads what you are doing. Nothing is scripted: use the page, and at
+the right moment the assistant says what it thinks you are doing, **as a guess** you confirm
+or correct with one tap (after two wrong guesses it stops guessing and asks). Say what you
+need in one line and it outranks the trail. Dismiss with a reason, "wasn't on purpose"
+included. Every next step explains itself. A developer inspector shows the narrative, the
+packet with its shapes, classifier features, and lets you plug **any OpenAI-compatible
+endpoint** to see a real model in the loop (the key stays in the tab's memory). No build
+step; it imports `src/index.js` directly.
 
 ```sh
 python3 -m http.server 8000     # from the repository root
-# open http://localhost:8000/demo/ and try: choose Pro, open Billing, come back to Plan
+# open http://localhost:8000/demo/
+npm run e2e:demo                # 32 checks, desktop + phone, including a fake model endpoint
 ```
 
-Details and the other things to try: [demo/README.md](demo/README.md).
+Details: [demo/README.md](demo/README.md).
 
 ## What it reads, and what it never reads
 
@@ -105,7 +130,7 @@ repository.
 ```
 npm test          # node --test, no install step (Node >= 20)
 npm run e2e       # the library in real headless Chrome through agent-browser
-npm run e2e:demo  # the demo page, desktop + phone
+npm run e2e:demo  # the demo page, desktop + phone, with a fake model endpoint
 npm run size      # bytes and gzip of src/
 ```
 
@@ -113,10 +138,9 @@ The full API is in [API.md](API.md); changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-v0.2: the library, and a demo page (`demo/`) with the on-demand "How was this picked?"
-disclosure and a developer inspector. Next: an honest typed-only vs typed + packet eval.
-Companion to the blog post "The interface is the prompt", whose two demos run on this
-library.
+v0.2: the library, its demo page with an assistant that guesses, asks and can be corrected,
+and a model hook. Next: an honest typed-only vs typed + packet eval. Companion to the blog
+post "The interface is the prompt", whose two demos run on this library.
 
 ## License
 

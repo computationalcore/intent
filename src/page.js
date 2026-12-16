@@ -157,6 +157,7 @@ export function actionTarget(el, root = ROOT()) {
 export function sectionsOf(root = ROOT()) {
   const out = [];
   for (const s of root.querySelectorAll?.(SEL.section) || []) {
+    if (isIgnored(s)) continue;                            // a section inside an ignored subtree is not the person's doing
     const label = sectionLabel(s);
     if (label) out.push({ el: s, label, context: sectionOf(s.parentElement, root) });
   }

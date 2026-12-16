@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- **Patterns: the shape of what happened.** `packet().patterns` and `patterns()` name the
+  shapes actions make in neutral words (`reconsidering`, `loop`, `dead-end`, `rereading`,
+  `weighing`, `drafts`) with the point ids each rests on; the packet marks every point with
+  the shapes that cite it. `features()` gives the counts a classifier wants (views, returns,
+  shapes per kind, cues fired), never content.
+- **`narrative()`**: the story in words for a model (points, then Patterns, then the answers
+  given, then the framing); `prompt()` is the same within the budget, dropping light points
+  before shapes.
+- **Honest framing.** The prompt no longer says "take these as given; do not ask about them
+  again". It says these are hints, not instructions, some may be accidental, and to ask one
+  short question or offer one small next step when unsure.
+- **Relevance rule.** What a shape rests on stays in the packet even when the cap would
+  evict it (two hover rests that form "weighing" displace the least telling point no shape
+  cites); `retract()` reaches such points too.
+- **`stated` kind**: the person's own words (given on purpose) as a point that outranks
+  everything observed and leads `explain()`.
+- **Reasons.** `reject(ref, "not-now" | "wrong" | "accidental")` with canonical wording;
+  `accidental` also retracts the suggestion's premises. `REASONS`.
+- **`sanitizeProposal(output, packet)`**: what a model hands back, kept to ids that exist,
+  so a model can never invent a trail.
+- Sections inside `[data-signal-ignore]` are no longer watched for reading (the demo's own
+  assistant card was being "read"). A section re-read only because its tab was left and
+  returned to is no longer "rereading".
+- **Demo rebuilt**: an assistant that shows its reading as a guess (confirm / correct with
+  one tap, alternatives as chips), stops guessing after two wrong guesses, takes the
+  person's words in one line, records dismissal reasons, and runs a local shape engine or
+  any OpenAI-compatible endpoint (key in memory only). `npm run e2e:demo`: 32 checks incl.
+  a fake model endpoint. Tests: 83 unit + 33 + 32.
+
 ## 0.2.2 (2026-12-15)
 
 - **`visit(label, context?)`** on the browser instance: declare the view that is open when the

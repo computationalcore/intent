@@ -1,64 +1,70 @@
-# intent demo: an account page that knows what you already did
+# intent demo: an account page that reads what you are doing
 
 A small fictional product page ("Fern", a notes app: Plan, Billing, Security, Help) with
-**no model and no hosting**. The library reads what the person does; a baked-in rule engine
-in `app.js` (`RULES`, about 60 lines) turns `packet()` into **one suggestion at a time**;
-every suggestion answers **"How was this picked?"** on demand from `explain()`. The
-developer inspector on the side (or under the page on a phone) shows what the library sees,
-live: `prompt()`, `packet()`, `readiness()`, `auditTrail()`, `stats()`.
-
-It imports `../src/index.js` directly (the repository's own source, no build step). Embedded
-elsewhere, vendor a copy of `src/` or import `@jbvsmo/intent` from npm; the page changes one
-line.
+an assistant that reads the **shape** of what you do, not a scripted tour. No build step,
+no hosting, nothing is canned: the page imports `../src/index.js` directly.
 
 ## Run it
 
 ```sh
 python3 -m http.server 8000        # from the repository root
 # http://localhost:8000/demo/
-npm run e2e:demo                   # 42 checks in headless Chrome, desktop 1440x900 + iPhone 14
+npm run e2e:demo                   # 32 checks in headless Chrome, desktop + iPhone 14, with a fake model endpoint
 ```
+
+## The assistant's contract
+
+- **Quiet until the moment.** It speaks only when the library says so: a cue, off autopilot
+  (you came back to something, paused, erased a draft), never while you type.
+- **A guess, shown as one.** "Looks like you're weighing Pro monthly against annual."
+  Thin evidence: **Yes / No**, one tap, and the next best guesses as chips if it is No.
+  Strong evidence (a change you made, your own words): the next step comes at once.
+- **It knows when to stop.** Two wrong guesses in a row and it stops guessing, says so, and
+  puts the cursor in the line where you can just say it.
+- **Your word beats the trail.** "Tell Fern what you need…" is always there. One line, and
+  it outranks everything observed; the trail of whatever follows is built on your words.
+- **Why not?** Dismissing is one tap with a reason: not now, wrong, or **wasn't on
+  purpose** (the premise leaves the story and the suggestion built on it goes).
+- **Every step explains itself.** "How was this picked?" lists exactly the points the
+  reading rests on, in the order they happened.
 
 ## What to try
 
-1. **The tour.** Choose **Pro**, open **Billing**, come back to **Plan**. A suggestion appears
-   only on the last step: opening Billing was not the moment (no cue), coming back was (a
-   backtrack). "How was this picked?" says: *you chose Pro in Plan tier, opened Billing in
-   Account and went back to Plan in Account.* **Switch** does the thing; **×** or Esc
-   dismisses it for good (the inspector's prompt shows `dismissed "..."`, so a model would
-   not offer it twice).
-2. **Reading is a point.** Help, read **Refunds** for a moment, then go to another tab: a
-   refund request, prefilled with the plan and the last payment.
-3. **Typing rhythm.** In Help, type a few words in **Question** and stop. Nothing while the
-   keys flow (autopilot); after the pause, an offer to **attach what you already looked at**
-   to the question, in plain words. Nothing typed ever reaches the packet: the inspector
-   proves it while you type. Select the words "refund policy" instead: that is a point too.
-4. **Undone is gone.** Billing: turn **Auto-renew** off (the offer is to export your notes
-   before the plan ends), then on again: the suggestion built on it leaves, because the point
-   is taken back (`retract`).
-5. **Never read.** Type a card number into Payment method: no point, not even a key count.
-6. **Inspector.** The readiness chips name the live cue; `prompt()` is the one line you
-   would inject; **Reset** forgets everything, rejections included.
+| Do | The library sees | The assistant |
+|---|---|---|
+| choose Pro, open Billing, come back to Plan | *went back to Plan after changing something there* | "weighing Pro monthly against annual" → the two options side by side (real numbers, a switch only if you want it) |
+| read Refunds, go to another tab | read Refunds | a guess with Yes / No; **No** → other maybes as chips |
+| say "No" twice | two wrong guesses | "Not reading this right. What do you need?" |
+| type "I want to export my notes" | said "…" | the export step, trail = your words |
+| rest on Starter, then Team | *looked at Starter and Team without choosing* | "comparing the plans" → the comparison; dismiss with "wasn't on purpose" and the rests leave |
+| click Plan → Billing → Security twice | *going in circles between Plan, Billing and Security* | "Not finding it? What are you looking for?" |
+| open Security and leave at once | *opened Security but left right away* | nothing: a wrong turn is not a goal |
 
-Hover rests ("looked at ...") need a mouse: on a phone nothing is inferred from touch.
+## Plug a model
 
-## Design rules it keeps (D-0021)
-
-- The user-facing side is the product card: a suggestion, and its trail **on demand**. No
-  telemetry bar, no stream, no timing details, nothing that reads as surveillance.
-- Timing lives in the cue system and is read only through `shouldSuggest()`: the page never
-  shows a suggestion without a cue, and never while the person is typing.
-- `explain()` lists exactly the points a rule drew on (`basedOn`), nothing more.
-- The inspector is developer chrome: `data-signal-ignore`, like the suggestion's own buttons
-  (their clicks are not intent about the task; `accept()` / `reject()` record the answer).
-- Page defaults from the coordinating repo: coffee link in the footer, Cloudflare Web
-  Analytics beacon (no cookies). Remove the beacon tag when embedding the page in one that
-  already has it.
+The developer inspector (right column on a desktop, folded under the page on a phone),
+tab **Decision**: base URL, model, key of any OpenAI-compatible chat endpoint, "Use the
+model". The key stays in this tab's memory and goes nowhere else. The page sends the
+library's `narrative()` and `packet()` (shapes included) with a system prompt that asks for
+`{ reading, confidence, step: { label, basedOn }, ask }`; whatever the model cites is kept
+to ids that really exist (`sanitizeProposal`), so the trail can only list what happened. A
+model citing made-up ids gets the honest empty trail; a model answering prose makes the
+page fall back to the local engine and say so. Tab **What the library sees**: readiness,
+the trail, the narrative, classifier features, the packet, raw counts.
 
 ## Files
 
-- `index.html`: markup + styles. Sections carry names (`h3`, `data-signal` on the panels) so
-  the library can say "read Refunds in Help".
-- `app.js`: product state and rendering, tabs, the rule engine, the suggestion UI, the
-  inspector, test hooks (`window.__fern`).
-- `../test/browser/demo.sh`: the browser test.
+- `index.html`: markup + styles. Sections and panels carry names so the library can say
+  "read Refunds in Help" and "went back to Plan".
+- `engine.js`: the local reading engine (shapes in, one decision out, runners-up) and the
+  OpenAI-compatible adapter.
+- `app.js`: product state and controls, the assistant's flow, the inspector, test hooks.
+- `../test/browser/demo.sh`, `../test/browser/fake-model.py`: the browser test and its
+  fake model.
+
+## Design rules it keeps (D-0021, and the human's critique of 2026-12-15)
+
+The user-facing side is the assistant: a reading, a step, and a trail on demand. No
+telemetry, no timing, nothing that reads as surveillance. Timing lives in the cue system
+and is read only through `shouldSuggest()`. Actions are hints, never instructions: the
+library records what happened, not why, and the page says so every time it guesses.

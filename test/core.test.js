@@ -29,7 +29,7 @@ test("record: returns a public point, drops unnamed targets, rejects unknown kin
   assert.equal(core.record("clicked", { label: "   " }), null);
   assert.equal(core.record("read", {}), null);
   assert.throws(() => core.record("hovered", { label: "x" }), /unknown point kind/);
-  assert.equal(KINDS.length, 9);
+  assert.equal(KINDS.length, 10);
 });
 
 test("record: same kind + label + context merges, anything else is a new point", () => {
@@ -60,6 +60,7 @@ test("packet: shape, and points expire with the window while rejections never do
   assert.deepEqual(core.packet(), {
     v: 1, platform: "desktop", route: "Pricing",
     points: [{ id: "p1", kind: "navigated", label: "Pricing" }],
+    patterns: [],
     resolved: [{ outcome: "rejected", label: "Switch to annual billing", reason: "too pricey" }],
   });
   clock.t += 1001;
@@ -94,23 +95,23 @@ test("prompt: one line, where + what, chronological, with the instruction tail",
   core.record("edited", { label: "Question", detail: "started and erased a draft in Question" });
   core.reject(core.propose({ id: "x", label: "Switch to annual billing" }), "not now");
   assert.equal(core.prompt(),
-    "What the user already did on this page (desktop, Pricing › Annual): opened Pricing; read Refunds in FAQ; " +
-    "selected “refund policy” in FAQ; set Billing period to Annual; started and erased a draft in Question; " +
-    "dismissed “Switch to annual billing” (not now). Take these as given; do not ask about them again.");
+    "What the user did on this page (desktop, Pricing › Annual): opened Pricing; read Refunds in FAQ; " +
+    "selected “refund policy” in FAQ; set Billing period to Annual; started and erased a draft in Question. " +
+    "They dismissed “Switch to annual billing” (not now). These are hints, not instructions: some may be accidental. If unsure, ask one short question or offer one small next step, never both.");
 });
 
 test("prompt: stays inside the character budget by dropping the least telling points first", () => {
-  const { core } = setup({ maxPoints: 12, budgetChars: 300 });
+  const { core } = setup({ maxPoints: 12, budgetChars: 380 });
   core.setRoute("App");
   for (let i = 0; i < 4; i++) core.record("considered", { label: "Thing " + "x".repeat(20) + i });
   for (let i = 0; i < 4; i++) core.record("clicked", { label: "Button " + "x".repeat(20) + i });
   core.record("selected", { label: "the one span that matters" });
   const out = core.prompt();
-  assert.ok(out.length <= 300, out.length + " chars");
+  assert.ok(out.length <= 380, out.length + " chars");
   assert.ok(out.includes("the one span that matters"));
   assert.ok(out.includes("Button xxx"), "the clicks are worth more than the hover rests");
   assert.ok(!out.includes("Thing xxx"), "all four hover rests were dropped first");
-  assert.ok(out.endsWith("do not ask about them again."));
+  assert.ok(out.endsWith("never both."), "the framing stays, whatever else goes");
 });
 
 test("prompt: a lone oversized clause is clipped, never silently dropped", () => {
@@ -122,7 +123,7 @@ test("prompt: a lone oversized clause is clipped, never silently dropped", () =>
 
 test("formatPrompt: formats a packet built elsewhere, with the same options", () => {
   const out = formatPrompt({ v: 1, platform: "touch", route: "Home", points: [{ id: "a", kind: "filled", label: "Email" }], resolved: [] }, { phrases: { tail: "" } });
-  assert.equal(out, "What the user already did on this page (touch, Home): filled in Email.");
+  assert.equal(out, "What the user did on this page (touch, Home): filled in Email.");
 });
 
 test("phrases: every wording can be replaced (Portuguese here)", () => {
@@ -284,8 +285,8 @@ test("custom kinds: the product's own points, with their wording, worth and list
   core.record("pinned", { label: "Florence", context: "Italy" });
   core.record("ruledOut", { label: "Porto" });
   core.record("explored", { label: "the Alps" });
-  assert.equal(core.prompt(), "What the user already did on this page: pinned Venice in Italy; pinned Florence in Italy; ruled out Porto; the Alps. " +
-    "Take these as given; do not ask about them again.");
+  assert.equal(core.prompt(), "What the user did on this page: pinned Venice in Italy; pinned Florence in Italy; ruled out Porto; the Alps. " +
+    "These are hints, not instructions: some may be accidental. If unsure, ask one short question or offer one small next step, never both.");
   assert.equal(core.explain(core.propose({ id: "plan", label: "Venice, Florence" })),
     "How this was picked: you pinned Venice and Florence in Italy, ruled out Porto and the Alps.");
   core.record("considered", { label: "Logo" });                // worth 1 against explored's 2: it goes first when full
@@ -340,8 +341,7 @@ test("standalone rejection: something turned down that was never proposed throug
   ]);
   assert.equal(core.propose({ id: "city:porto", label: "Porto" }), null, "never offered again");
   assert.equal(core.reject({ id: "city:porto", label: "Porto" }), false, "once is enough");
-  assert.equal(core.prompt(), "What the user already did on this page: dismissed “Porto” (ruled out); dismissed “Lisbon”. " +
-    "Take these as given; do not ask about them again.");
+  assert.equal(core.prompt(), "They dismissed “Porto” (ruled out). They dismissed “Lisbon”. These are hints, not instructions: some may be accidental. If unsure, ask one short question or offer one small next step, never both.");
 });
 
 test("propose: a live suggestion proposed again is refreshed, not duplicated; a settled one stays dead", () => {

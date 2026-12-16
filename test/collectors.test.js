@@ -379,8 +379,7 @@ test("end to end through the collectors: the prompt and the audit trail of a sug
   const s = core.propose({ id: "refund-help", label: "Open a refund request" });
   assert.equal(core.explain(s), "How this was picked: you opened Home, opened Refunds in FAQ and selected “refund policy” in FAQ.");
   assert.equal(core.prompt(),
-    "What the user already did on this page (desktop, Home): opened Home; opened Refunds in FAQ; selected “refund policy” in FAQ. " +
-    "Take these as given; do not ask about them again.");
+    "What the user did on this page (desktop, Home): opened Home; opened Refunds in FAQ; selected “refund policy” in FAQ. These are hints, not instructions: some may be accidental. If unsure, ask one short question or offer one small next step, never both.");
 });
 
 /* ---------- counters (opt-in) ---------- */

@@ -378,3 +378,12 @@ test("choices: ARIA radios and switches built from buttons are read like native 
   assert.deepEqual(actionTarget(comfort, d), { control: true }, "the click itself is left to the change event");
   assert.deepEqual(controlOf(root.childNodes[0], d), null);
 });
+
+test("sectionsOf: a section inside an ignored subtree is never watched", () => {
+  const root = h("main", {},
+    h("section", {}, h("h3", {}, text("Payment method"))),
+    h("aside", { "data-signal-ignore": "" }, h("section", { "aria-label": "Fern assistant" }, h("p", {}, text("Looks like you're comparing plans")))),
+  );
+  const list = sectionsOf({ querySelectorAll: (sel) => root.querySelectorAll(sel) }).map((x) => x.label);
+  assert.deepEqual(list, ["Payment method"], "the assistant's own card is not something the person read");
+});

@@ -131,7 +131,7 @@ A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="considered" && x[
 ab scrollintoview "#renew" >/dev/null; ab wait 200 >/dev/null
 ab hover "#renew" >/dev/null; ab wait 1700 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="considered" && x[1]==="Auto-renew"))()' | tail -1)")" "hover: resting on another named control records its own point"
-A "$(TRUE "$(ev <<< '(() => ip.packet().points.length === 12 && !ip.packet().points.some((x) => x.kind === "considered"))()' | tail -1)")" "cap: a full packet drops the hover rests before anything a person did on purpose"
+A "$(TRUE "$(ev <<< '(() => { const p = ip.packet(); return p.points.length === 12 && p.patterns.some((x) => x.kind === "weighing") && p.points.filter((x) => x.kind === "considered").length === 2 && p.points.filter((x) => x.kind === "considered").every((x) => x.patterns && x.patterns.includes("weighing")); })()' | tail -1)")" "cap: hover rests alone are the first to go; two of them are a shape, and what a shape rests on stays"
 
 # 10. proposal + audit trail + Esc (a real key press)
 r=$(ev <<'JS'
@@ -148,8 +148,8 @@ r=$(ev <<'JS'
 (() => ip.prompt())()
 JS
 )
-A "$([ "$(echo "$r" | grep -c 'What the user already did on this page (desktop, Pricing): opened Pricing;')" = "1" ] && echo 1 || echo 0)" "prompt: one line, device + route, chronological ($r)"
-A "$([ "$(echo "$r" | grep -c 'dismissed “Open a refund request”. Take these as given')" = "1" ] && echo 1 || echo 0)" "prompt: carries the rejection and the instruction tail"
+A "$([ "$(echo "$r" | grep -c 'What the user did on this page (desktop, Pricing): ')" = "1" ] && [ "$(echo "$r" | grep -c 'went back to Pricing')" = "1" ] && echo 1 || echo 0)" "prompt: one line, device + route, chronological ($r)"
+A "$([ "$(echo "$r" | grep -c 'They dismissed “Open a refund request”\. These are hints, not instructions')" = "1" ] && echo 1 || echo 0)" "prompt: carries the rejection and the honest framing (hints, never instructions)"
 
 # 12. abandoned form: a touched form left by a route change
 ev <<'JS' >/dev/null

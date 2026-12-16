@@ -1,0 +1,253 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createCore, sanitizeProposal, REASONS } from "../src/core.js";
+import { createPatterns, PATTERN_KINDS } from "../src/patterns.js";
+
+/* Patterns: the shapes actions make, read off the library's own log. Every shape here is a
+ * thing a person does when something is not working for them; none of them names an intent. */
+
+const setup = (options = {}) => {
+  const clock = { t: 1_000_000 };
+  const core = createCore({ now: () => clock.t, ...options });
+  const at = (ms, fn) => { clock.t += ms; return fn(); };
+  return { core, clock, at };
+};
+const shapes = (core) => core.patterns().map((p) => [p.kind, p.label ?? null, p.text]);
+
+test("reconsidering: back to a view once after changing something there, or twice anyway", () => {
+  const { core, at } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  assert.deepEqual(shapes(core), [], "left Plan for Billing: nothing yet");
+  core.record("revisited", { label: "Plan", context: "Account" });
+  assert.deepEqual(shapes(core), [["reconsidering", "Plan", "went back to Plan after changing something there"]]);
+  at(3000, () => core.record("navigated", { label: "Help", context: "Account" }));
+  at(3000, () => core.record("revisited", { label: "Plan", context: "Account" }));
+  assert.deepEqual(shapes(core), [["reconsidering", "Plan", "went back to Plan 2 times"]]);
+  const p = core.patterns()[0];
+  assert.deepEqual(p.support.sort(), ["p1", "p2", "p4"], "the support is exactly the visits (merged into one point) and the change in between");
+  assert.ok(core.packet().points.find((x) => x.id === "p2").patterns.includes("reconsidering"), "the packet marks the points a shape rests on");
+});
+
+test("reconsidering needs a change or two returns: a single revisit with nothing done is not a shape", () => {
+  const { core } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.record("revisited", { label: "Plan", context: "Account" });
+  assert.deepEqual(core.patterns(), []);
+});
+
+test("loop: three or more views, each seen at least twice", () => {
+  // revisit kinds come from the collectors: say it the way they do
+  const { core: c2 } = setup();
+  const seq = [["Plan", "navigated"], ["Billing", "navigated"], ["Security", "navigated"], ["Plan", "revisited"], ["Billing", "revisited"], ["Security", "revisited"]];
+  for (const [label, kind] of seq) c2.record(kind, { label, context: "Account" });
+  const loop = c2.patterns().find((p) => p.kind === "loop");
+  assert.equal(loop.text, "were going in circles between Plan, Billing and Security");
+  assert.equal(loop.support.length, 6);
+  assert.equal(c2.patterns().filter((p) => p.kind === "reconsidering").length, 0, "one return each is circling, not reconsidering (that needs a change or two returns)");
+  const { core: c3 } = setup();
+  for (const [label, kind] of seq.slice(0, 5)) c3.record(kind, { label, context: "Account" });
+  assert.ok(!c3.patterns().some((p) => p.kind === "loop"), "two views back and forth is reconsidering, not going in circles");
+});
+
+test("dead end: a view opened for the first time and left at once, without doing anything there", () => {
+  const { core, at } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });         // arrival: never a wrong turn
+  core.record("read", { label: "Your plan", context: "Plan" });
+  at(4000, () => core.record("navigated", { label: "Security", context: "Account" }));
+  at(700, () => core.record("navigated", { label: "Plan", context: "Account" }));   // 0.7 s, nothing done: a wrong turn
+  assert.deepEqual(shapes(core), [["dead-end", "Security", "opened Security but left right away"]]);
+  at(4000, () => core.record("revisited", { label: "Security", context: "Account" }));
+  at(900, () => core.record("clicked", { label: "Turn on two-factor", context: "Security" }));
+  at(300, () => core.record("revisited", { label: "Plan", context: "Account" }));  // quick, but something was done: not a dead end
+  assert.equal(core.patterns().filter((p) => p.kind === "dead-end").length, 1);
+  at(4000, () => core.record("navigated", { label: "Help", context: "Account" }));
+  at(2500, () => core.record("revisited", { label: "Plan", context: "Account" }));  // slow enough: not a dead end
+  assert.equal(core.patterns().filter((p) => p.kind === "dead-end").length, 1);
+});
+
+test("rereading: a section read again on the same stay in its view, or twice anyway; a tab return alone is not re-reading", () => {
+  const { core, at } = setup();
+  core.record("navigated", { label: "Help", context: "Account" });
+  core.record("read", { label: "Refunds", context: "Help" });
+  core.record("read", { label: "Upgrades and prorating", context: "Help" });
+  assert.deepEqual(core.patterns(), []);
+  at(5000, () => core.record("revisited", { label: "Refunds", context: "Help" }));       // scrolled away and back, still in Help
+  assert.deepEqual(shapes(core), [["rereading", "Refunds", "read Refunds more than once"]]);
+  const { core: c2, at: at2 } = setup();
+  c2.record("navigated", { label: "Help", context: "Account" });
+  c2.record("read", { label: "Refunds", context: "Help" });
+  c2.record("navigated", { label: "Billing", context: "Account" });
+  at2(6000, () => c2.record("revisited", { label: "Help", context: "Account" }));
+  at2(1600, () => c2.record("revisited", { label: "Refunds", context: "Help" }));      // the tab came back and re-read it: not by itself
+  assert.deepEqual(c2.patterns(), []);
+  c2.record("navigated", { label: "Billing", context: "Account" });
+  at2(6000, () => c2.record("revisited", { label: "Help", context: "Account" }));
+  at2(1600, () => c2.record("revisited", { label: "Refunds", context: "Help" }));      // a third time: now it is re-reading
+  assert.deepEqual(shapes(c2).filter((x) => x[0] === "rereading"), [["rereading", "Refunds", "read Refunds more than once"]]);
+});
+
+test("weighing: options rested on (desktop), chosen or not", () => {
+  const { core, at } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("considered", { label: "Starter", context: "Plan tier" });
+  core.record("considered", { label: "Team", context: "Plan tier" });
+  assert.deepEqual(shapes(core), [["weighing", null, "looked at Starter and Team without choosing"]]);
+  at(2000, () => core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" }));
+  assert.deepEqual(shapes(core)[0], ["weighing", null, "weighed Starter and Team before choosing"]);
+});
+
+test("drafts: erased more than once in the same field", () => {
+  const { core } = setup();
+  core.record("edited", { label: "Question", detail: "started and erased a draft in Question" });
+  assert.deepEqual(core.patterns(), []);
+  core.record("edited", { label: "Question", detail: "started and erased a draft in Question" });
+  core.record("edited", { label: "Question", detail: "started and erased a draft in Question" });
+  assert.deepEqual(shapes(core), [["drafts", "Question", "erased 2 drafts in Question"]].map(([k, l, t]) => [k, l, t.replace("2", "3")]));
+});
+
+test("shapes expire with the window, forget undone actions, and never carry timing", () => {
+  const { core, at } = setup({ windowMs: 60_000 });
+  const a = core.record("navigated", { label: "Plan", context: "Account" });
+  const b = core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.record("revisited", { label: "Plan", context: "Account" });
+  assert.equal(core.patterns().length, 1);
+  core.retract(b.id);                                               // "not on purpose": the change leaves the story
+  assert.deepEqual(core.patterns(), [], "with the change gone, one return is not a shape any more");
+  core.record("revisited", { label: "Plan", context: "Account" });
+  assert.equal(core.patterns()[0].text, "went back to Plan 2 times");
+  for (const p of core.patterns()) assert.deepEqual(Object.keys(p).sort(), ["context", "kind", "label", "strength", "support", "text"]);
+  at(61_000, () => core.record("navigated", { label: "Help", context: "Account" }));
+  assert.ok(core.patterns().every((p) => p.label === null || p.label === "Help"), "old shapes left with their points");
+  assert.ok(!core.patterns().some((p) => p.support.includes(a.id)));
+});
+
+test("the narrative names the shapes after the points, inside the same budget rules", () => {
+  const { core, at } = setup();
+  core.setPlatform("desktop");
+  core.setRoute("Demo");
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.record("revisited", { label: "Plan", context: "Account" });
+  core.record("read", { label: "Upgrades and prorating", context: "Help" });
+  core.record("revisited", { label: "Upgrades and prorating", context: "Help" });
+  const out = core.prompt();
+  assert.ok(out.startsWith("What the user did on this page (desktop, Demo): opened Plan in Account; chose Pro in Plan tier; opened Billing in Account; went back to Plan in Account; "), out);
+  assert.ok(out.includes("read Upgrades and prorating in Help; went back to Upgrades and prorating in Help. Patterns: went back to Plan after changing something there; read Upgrades and prorating more than once. These are hints"), out);
+  assert.ok(out.endsWith("never both."), out);
+  core.reject(core.propose({ id: "x", label: "Something" }), "wrong");
+  assert.ok(core.prompt().includes(" They dismissed “Something” (not what they meant). These are hints"), core.prompt());
+  assert.ok(!/Take these as given/.test(out), "actions are never framed as settled intent");
+  const { core: small } = setup({ budgetChars: 420 });
+  for (const k of ["navigated", "changed", "navigated", "revisited"]) small.record(k, { label: "Plan", context: "Account" });
+  assert.ok(small.prompt().length <= 420, small.prompt());
+});
+
+test("features: counts for a classifier, cues included, nothing typed", () => {
+  const { core } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.record("revisited", { label: "Plan", context: "Account" });
+  core.record("selected", { label: "refund policy", context: "Refunds" });
+  core.addCue("hesitation"); core.addCue("hesitation"); core.addCue("undo");
+  const f = core.features();
+  assert.deepEqual([f.occurrences, f.views, f.distinctViews, f.returns, f.changes, f.selections, f.cues.hesitation, f.cues.undo, f.patterns.reconsidering, f.patterns.loop], [5, 3, 2, 1, 1, 1, 2, 1, 1, 0]);
+  assert.ok(!JSON.stringify(f).includes("refund policy"), "features are numbers");
+});
+
+test("stated: the person's own words are a point that outranks everything observed", () => {
+  const { core } = setup({ maxPoints: 3 });
+  for (let i = 0; i < 4; i++) core.record("selected", { label: "span " + i });   // weight 5: the strongest observed kind
+  core.record("stated", { label: "I want to lower the bill without losing my notes" });
+  const pts = core.packet().points;
+  assert.equal(pts.length, 3);
+  assert.ok(pts.some((p) => p.kind === "stated" && p.label === "I want to lower the bill without losing my notes"), "survives a full packet");
+  const s = core.propose({ id: "goal", label: "Lower the bill" });
+  assert.equal(core.explain(s), "How this was picked: you said “I want to lower the bill without losing my notes”, selected “span 2” and selected “span 3”.");
+  assert.ok(core.prompt().includes("said “I want to lower the bill without losing my notes”"));
+  assert.equal(core.record("stated", { label: "x".repeat(500) }).label.length, 120, "a statement is a sentence, clipped");
+});
+
+test("reasons: canonical words, and 'accidental' takes the premises out of the story", () => {
+  assert.deepEqual([...REASONS], ["not-now", "wrong", "accidental"]);
+  const { core } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  const cat = core.record("clicked", { label: "Refunds", context: "Help" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  const s = core.propose({ id: "refund", label: "Start a refund request", basedOn: [cat.id] });
+  core.reject(s, "accidental");
+  assert.ok(!core.packet().points.some((p) => p.id === cat.id), "the click was not on purpose: it is gone");
+  assert.deepEqual(core.packet().resolved, [{ outcome: "rejected", label: "Start a refund request", reason: "accidental" }]);
+  assert.ok(core.prompt().includes("They dismissed “Start a refund request” (was not on purpose)."), core.prompt());
+  const s2 = core.propose({ id: "other", label: "Something else" });
+  core.reject(s2, "wrong"); core.reject(core.propose({ id: "third", label: "Third" }), "not-now");
+  const text = core.narrative();
+  assert.ok(text.includes("(not what they meant)") && text.includes("(not now)"), text);
+  const s3 = core.propose({ id: "free", label: "Free text reason" });
+  core.reject(s3, "the cat did it");
+  assert.ok(core.narrative().includes("(the cat did it)"), "a free reason passes through");
+});
+
+test("sanitizeProposal: a model can only cite points that exist, so it can never invent a trail", () => {
+  const { core } = setup();
+  const a = core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.record("revisited", { label: "Plan", context: "Account" });
+  const pkt = core.packet();
+  const ok = sanitizeProposal({ id: "annual", label: "Show monthly and annual side by side", basedOn: [a.id, "p999", 7], confidence: "low" }, pkt);
+  assert.deepEqual(ok, { id: "annual", label: "Show monthly and annual side by side", basedOn: ["p1"] }, "unknown ids are dropped, extras ignored");
+  assert.equal(sanitizeProposal({ label: "no id" }, pkt), null);
+  assert.equal(sanitizeProposal("junk", pkt), null);
+  const shape = sanitizeProposal({ id: "lost", label: "Lost?", basedOn: pkt.patterns[0].support }, pkt);
+  assert.deepEqual(shape.basedOn.sort(), ["p1", "p2", "p4"], "a shape's support cites real points");
+  const s = core.propose(sanitizeProposal({ id: "invented", label: "Invented", basedOn: ["nope"] }, pkt));
+  assert.equal(core.explain(s), "How this was picked: this suggestion did not use anything you did on this page.");
+});
+
+test("createPatterns standalone: the log is bounded and forget() removes one occurrence or all", () => {
+  const ph = (n, f = {}) => ({ times: "{n} times", reconsidering: "went back to {label}{ times}" }[n] ?? n).replace(/\{(\w+)\}/g, (m, k) => f[k] ?? m);
+  const b = createPatterns({ phrase: ph, maxLog: 5 });
+  for (let i = 0; i < 7; i++) b.note({ id: "p" + (i % 3), kind: "navigated", label: "V" + (i % 3), at: i });
+  assert.equal(b.log().length, 5, "bounded");
+  const p = createPatterns({ phrase: ph });
+  for (let i = 0; i < 5; i++) p.note({ id: "p" + (i % 3), kind: "navigated", label: "V" + (i % 3), at: i });   // p0 p1 p2 p0 p1
+  p.forget("p1", true);
+  assert.equal(p.log().filter((q) => q.id === "p1").length, 1);
+  p.forget("p1");
+  assert.equal(p.log().filter((q) => q.id === "p1").length, 0);
+  assert.deepEqual(PATTERN_KINDS.length, 6);
+});
+
+test("relevance: a point a shape rests on survives the packet's cap (hover rests in a full packet)", () => {
+  const { core } = setup({ maxPoints: 6 });
+  core.record("navigated", { label: "Plan", context: "Account" });
+  for (let i = 0; i < 6; i++) core.record("clicked", { label: "Button " + i, context: "Plan" });   // weight 2: fills the cap
+  core.record("considered", { label: "Starter", context: "Plan tier" });                        // weight 1: evicted on record
+  assert.ok(!core.packet().points.some((p) => p.kind === "considered"), "alone, a hover rest is the first to go");
+  core.record("considered", { label: "Team", context: "Plan tier" });                          // a second one: a shape
+  const pkt = core.packet();
+  assert.equal(pkt.points.length, 6, "still capped");
+  assert.deepEqual(pkt.points.filter((p) => p.kind === "considered").map((p) => p.label), ["Starter", "Team"], "both rest on the shape, both back in");
+  assert.ok(!pkt.points.some((p) => p.label === "Button 0"), "the least telling unsupported point made room");
+  assert.deepEqual(pkt.points.map((p) => p.id), pkt.points.map((p) => p.at).map((_, i, a) => pkt.points[i].id), "chronological");
+});
+
+test("retract reaches a point the cap evicted but a shape still rests on (by id, by kind)", () => {
+  const { core } = setup({ maxPoints: 5 });
+  for (let i = 0; i < 5; i++) core.record("clicked", { label: "Button " + i });
+  const a = core.record("considered", { label: "Starter", context: "Plan tier" });
+  core.record("considered", { label: "Team", context: "Plan tier" });          // a shape: both are back in the packet
+  assert.equal(core.packet().points.filter((p) => p.kind === "considered").length, 2);
+  let seen = null; core.on("retract", (p) => { seen = p; });
+  assert.equal(core.retract(a.id).id, a.id, "by id");
+  assert.deepEqual(seen, { id: a.id, kind: "considered", label: "Starter", context: "Plan tier" });
+  assert.ok(core.retract("considered", { label: "Team", context: "Plan tier" }), "by kind");
+  assert.deepEqual(core.patterns(), [], "with both rests gone the shape is gone");
+  assert.equal(core.retract("considered", { label: "Nobody" }), null);
+});

@@ -1,8 +1,10 @@
 /* intent — core.
  *
  * Turns what a user already did on a page into three things:
- *   packet()   a compact structured context packet for a model or rule engine
- *   prompt()   the same packet as one text fragment, ready to inject
+ *   packet()   a compact structured context packet for a model or rule engine: the points,
+ *              and the shapes they make (patterns: went back to, going in circles, ...)
+ *   narrative() / prompt()   the same story as words, for a model: what happened, framed
+ *              as hints about what the person may be trying to do, never as instructions
  *   explain()  the on-demand audit trail behind one suggestion: "you opened Y,
  *              read Z, selected X" — actionable points, nothing else
  *
@@ -11,6 +13,8 @@
  * is welcome (readiness()) and never appears in any user-facing output: the
  * public point objects carry no timestamps, durations, counts or sequence info.
  */
+
+import { createPatterns, PATTERN_KINDS } from "./patterns.js";
 
 export const VERSION = 1;
 
@@ -27,8 +31,12 @@ export const KIND_DEFS = Object.freeze({
   selected: { weight: 5, context: true },
   considered: { weight: 1, context: true, group: "looked at {list}" },
   edited: { weight: 4, context: false },
+  stated: { weight: 6, context: false, group: null },      // the person said what they want: outranks everything observed
 });
 export const KINDS = Object.freeze(Object.keys(KIND_DEFS));
+
+/** Canonical reasons for a rejection. `accidental` also takes the suggestion's premises out of the story. */
+export const REASONS = Object.freeze(["not-now", "wrong", "accidental"]);
 
 /** Timing cues. Internal only: callers read them through readiness(). */
 export const CUES = Object.freeze(["hesitation", "correction", "erased", "backtrack", "revisit", "undo"]);
@@ -62,8 +70,23 @@ export const PHRASES = Object.freeze({
   erasedDraft: "started and erased a draft in {label}",
   abandonedForm: "started the {label} form and left it unfinished",
   abandonedFormPlain: "started a form and left it unfinished",
-  lead: "What the user already did on this page",
-  tail: " Take these as given; do not ask about them again.",
+  stated: "said “{label}”",
+  "reason:not-now": "not now",
+  "reason:wrong": "not what they meant",
+  "reason:accidental": "was not on purpose",
+  lead: "What the user did on this page",
+  patternsLead: "Patterns:",
+  tail: " These are hints, not instructions: some may be accidental. If unsure, ask one short question or offer one small next step, never both.",
+  // shapes (patterns.js)
+  times: "{n} times",
+  reconsidering: "went back to {label}{times}",
+  reconsideringActed: "went back to {label} after changing something there",
+  loop: "were going in circles between {list}",
+  deadEnd: "opened {label} but left right away",
+  rereading: "read {label} more than once",
+  weighing: "looked at {list} without choosing",
+  weighingChosen: "weighed {list} before choosing",
+  drafts: "erased {n} drafts in {label}",
   explainLead: "How this was picked: you ",
   explainEmpty: "How this was picked: this suggestion did not use anything you did on this page.",
   and: "and",
@@ -76,6 +99,7 @@ export const DEFAULTS = Object.freeze({
   budgetChars: 600,    // prompt() stays under this (roughly 150 tokens)
   maxLabel: 48,
   maxSelection: 80,
+  maxStatement: 120,   // a stated goal may be a short sentence
   maxReason: 40,
   maxResolved: 20,
   explainPoints: 6,    // points listed in explain() before "and N more"
@@ -91,6 +115,21 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
   : items.length === 2 ? items[0] + " " + and + " " + items[1]
   : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
+
+/**
+ * What a model (or any decider) may hand back: { id, label, basedOn?, reading?, ... }.
+ * Keeps only point ids that exist in the packet (points or pattern support), so a model can
+ * never invent a trail: whatever it claims, explain() can only list what really happened.
+ * Returns null when there is no usable proposal.
+ */
+export function sanitizeProposal(output, pkt) {
+  if (!output || typeof output !== "object") return null;
+  const id = String(output.id ?? "").trim(), label = String(output.label ?? "").trim();
+  if (!id || !label) return null;
+  const known = new Set([...(pkt?.points || []), ...((pkt?.patterns || []).flatMap((p) => p.support || []))].map((p) => (typeof p === "string" ? p : p.id)).filter(Boolean));
+  const basedOn = Array.isArray(output.basedOn) ? [...new Set(output.basedOn.map(String))].filter((k) => known.has(k)) : undefined;
+  return { id: id.slice(0, 96), label: label.slice(0, 96), ...(basedOn ? { basedOn } : {}) };
+}
 
 export function createCore(options = {}) {
   // built-in kinds plus the product's own, whose wording joins the phrase table under their own name
@@ -124,6 +163,7 @@ export function createCore(options = {}) {
   const order = [];                // proposals, oldest first
   const listeners = new Map();
   let seq = 0;
+  const cueCount = Object.fromEntries(CUES.map((c) => [c, 0]));   // how often each cue fired: a classifier feature, never shown
   let route = null;
   let platform = "unknown";
   let visible = true;
@@ -147,6 +187,7 @@ export function createCore(options = {}) {
     const t = now(), cutoff = t - o.windowMs;
     pts = pts.filter((p) => p.at >= cutoff);
     cues = cues.filter((c) => t - c.at < (o.cueTtl[c.cue] || 0));
+    shapes?.expire(cutoff);
   }
 
   const pub = (p) => {
@@ -160,16 +201,17 @@ export function createCore(options = {}) {
   function record(kind, fields = {}) {
     if (!defs[kind]) throw new TypeError("intent: unknown point kind " + kind);
     expire();
-    const label = clip(norm(fields.label), kind === "selected" ? o.maxSelection : o.maxLabel);
+    const label = clip(norm(fields.label), kind === "selected" ? o.maxSelection : kind === "stated" ? o.maxStatement : o.maxLabel);
     if (!label) return null;                                  // an unnamed target carries no meaning: dropped
     const context = clip(norm(fields.context), o.maxLabel) || undefined;
     const detail = fields.detail ? clip(norm(fields.detail), o.maxLabel * 2) : undefined;
     const t = now();
     const hit = pts.find((p) => p.kind === kind && p.label === label &&
       (p.context || "") === (context || "") && (p.detail || "") === (detail || ""));
-    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); return pub(hit); }
+    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, at: t }); return pub(hit); }
     const p = { id: "p" + (++seq), kind, label, context, detail, at: t, count: 1 };
     pts.push(p);
+    shapes.note({ ...p });
     while (pts.length > o.maxPoints) {                       // full: drop the least telling point
       let worst = 0;
       for (let i = 1; i < pts.length; i++) if (lower(pts[i], pts[worst])) worst = i;
@@ -184,6 +226,7 @@ export function createCore(options = {}) {
     expire();
     cues = cues.filter((c) => c.cue !== name);
     cues.push({ cue: name, at: now() });
+    cueCount[name]++;
     emit("cue", name);
   }
   function clearCue(name) { cues = cues.filter((c) => c.cue !== name); }
@@ -196,13 +239,42 @@ export function createCore(options = {}) {
   }
   const shouldSuggest = () => readiness().ready;
 
+  /** The shapes the points make (patterns.js), public form. */
+  function patterns() {
+    expire();
+    return shapes.detect();
+  }
+  function features() {
+    expire();
+    const shapesNow = shapes.detect();
+    return { ...shapes.features(cueCount), patterns: Object.fromEntries(PATTERN_KINDS.map((k) => [k, shapesNow.filter((x) => x.kind === k).length])), platform, route, points: pts.length, resolved: resolved.length };
+  }
   function packet() {
     expire();
+    const pats = shapes.detect();
+    // what a shape rests on is relevant by definition: it stays in the packet even when the cap would evict it
+    let list = pts.slice();
+    const supported = new Set(pats.flatMap((x) => x.support));
+    const missing = [...supported].filter((id) => !list.some((p) => p.id === id)).map((id) => shapes.last(id)).filter(Boolean);
+    if (missing.length) {
+      const keep = new Set(list.map((p) => p.id));
+      for (const m of missing) {
+        while (list.length >= o.maxPoints) {
+          let worst = -1;
+          for (let i = 0; i < list.length; i++) if (!supported.has(list[i].id) && (worst < 0 || lower(list[i], list[worst]))) worst = i;
+          if (worst < 0) break;
+          list.splice(worst, 1);
+        }
+        if (!keep.has(m.id)) list.push({ id: m.id, kind: m.kind, label: m.label, context: m.context || undefined, detail: m.detail || undefined, at: m.at, count: 1 });
+      }
+      list.sort((a, b) => a.at - b.at);
+    }
     return {
       v: VERSION,
       platform,
       route,
-      points: pts.map(pub),
+      points: list.map((p) => { const out = pub(p); const k = pats.filter((x) => x.support.includes(p.id)).map((x) => x.kind); if (k.length) out.patterns = k; return out; }),
+      patterns: pats.map(({ kind, label, context, text, support }) => ({ kind, ...(label ? { label } : {}), ...(context ? { context } : {}), text, support })),
       resolved: resolved.map((r) => {
         const out = { outcome: r.outcome, label: r.label };
         if (r.reason && r.reason !== "escape") out.reason = r.reason;
@@ -214,6 +286,8 @@ export function createCore(options = {}) {
   const fill = (tpl, fields) => (typeof tpl === "function" ? tpl(fields) : String(tpl ?? ""))
     .replace(/\{(\w+)\}/g, (m, k) => (fields[k] ?? m));
   const phrase = (name, fields = {}) => fill(o.phrases[name], fields);
+  // the shapes behind the points (patterns.js); fed by record(), read by patterns() / narrative()
+  const shapes = createPatterns({ ...o, phrase });
   /** How a run of one kind is listed: an explicit "group:<kind>" wording, else the kind's own with a list. */
   const groupPhrase = (kind) => o.phrases["group:" + kind] ?? phrase(kind, { label: "{list}" });
 
@@ -238,31 +312,44 @@ export function createCore(options = {}) {
       : inContext(r.kind, fill(groupPhrase(r.kind), { list: listJoin(r.labels, phrase("and")) }), r.context)
       : r.text);
   }
+  const reasonText = (reason) => o.phrases["reason:" + reason] ?? reason;
   function resolvedClause(r) {
     let text = phrase(r.outcome === "rejected" ? "rejected" : "accepted", r);
-    if (r.outcome === "rejected" && r.reason && r.reason !== "escape") text = phrase("withReason", { clause: text, reason: r.reason });
+    if (r.outcome === "rejected" && r.reason && r.reason !== "escape") text = phrase("withReason", { clause: text, reason: reasonText(r.reason) });
     return text;
   }
-
-  /** The packet as one text fragment. Newest and most telling points survive the budget. */
-  function prompt(pkt = packet()) {
-    const items = pkt.points.map((p) => ({ w: weightOf(p.kind), text: clause(p) }))
-      .concat(pkt.resolved.map((r) => ({ w: 3, text: resolvedClause(r) })));
+  /** The story in words, for a model: the points, the shapes they make, the answers already given.
+   *  Under `budget` the least telling items go first (points by weight, then shapes by strength). */
+  const narrativeOf = (pkt, maxChars = Infinity) => {
+    // one list, cheapest to drop first when over budget: light points, then shapes by strength, then heavy points, then answers
+    const items = (pkt.points || []).map((p) => ({ w: weightOf(p.kind) + (p.count > 1 ? 1 : 0), n: 1, text: clause(p) }))
+      .concat((pkt.patterns || []).map((x) => ({ w: 4, n: x.support.length, text: x.text, shape: true })))
+      .concat((pkt.resolved || []).map((r) => ({ w: 5, n: 1, text: "They " + resolvedClause(r) + ".", sentence: true })));
     if (!items.length) return "";
-    const where = [pkt.platform && pkt.platform !== "unknown" ? pkt.platform : null, pkt.route].filter(Boolean).join(", ");
+    const plat = pkt.platform ?? platform;
+    const where = [plat && plat !== "unknown" ? plat : null, pkt.route ?? route].filter(Boolean).join(", ");
     const head = phrase("lead") + (where ? " (" + where + ")" : "") + ": ";
     const tail = phrase("tail");
-    const fit = () => head.length + items.map((i) => i.text).join("; ").length + 1 + tail.length;
-    while (items.length > 1 && fit() > o.budgetChars) {
+    const join = () => {
+      const list = items.filter((i) => !i.shape && !i.sentence), shapes = items.filter((i) => i.shape), sentences = items.filter((i) => i.sentence);
+      const parts = [];
+      if (list.length) parts.push(head + list.map((i) => i.text).join("; ") + ".");
+      if (shapes.length) parts.push(phrase("patternsLead") + " " + shapes.map((i) => i.text).join("; ") + ".");
+      if (sentences.length) parts.push(sentences.map((i) => i.text).join(" "));
+      return parts.join(" ") + tail;
+    };
+    while (items.length > 1 && join().length > maxChars) {
       let worst = 0;
-      for (let i = 1; i < items.length; i++) if (items[i].w < items[worst].w) worst = i;
+      for (let i = 1; i < items.length; i++) if (items[i].w < items[worst].w || (items[i].w === items[worst].w && items[i].n > items[worst].n)) worst = i;
       items.splice(worst, 1);
     }
-    let body = items.map((i) => i.text).join("; ");
-    const room = o.budgetChars - head.length - 1 - tail.length;
-    if (body.length > room && room > 0) body = clip(body, room);
-    return head + body + "." + tail;
-  }
+    const out = join();
+    return out.length > maxChars ? clip(out, maxChars) : out;
+  };
+  const narrative = (maxChars = Infinity) => narrativeOf(packet(), maxChars);
+
+  /** The story within the budget (roughly 150 tokens at the default): for a model's context. */
+  function prompt() { return narrative(o.budgetChars); }
 
   /** Put a suggestion on the table: it can be explained, and once settled it never comes back.
    *  Proposing a live id again refreshes it (a plan that keeps changing as the user acts). */
@@ -273,7 +360,8 @@ export function createCore(options = {}) {
     const prev = suggestions.get(id);
     if (prev?.outcome) return null;                           // settled: never again
     const current = packet().points;
-    const byId = new Map(current.map((p) => [p.id, p]));
+    // a model or a rule may cite any point still in the story (also one the packet's cap evicted)
+    const byId = new Map([...current, ...shapes.log().map(({ id, kind, label, context, detail }) => ({ id, kind, label, context, detail }))].map((p) => [p.id, p]));
     const used = Array.isArray(spec.basedOn)
       ? spec.basedOn.map((k) => byId.get(String(k))).filter(Boolean)
       : current;
@@ -304,6 +392,12 @@ export function createCore(options = {}) {
   }
   /** Rejection is data, even for something never proposed through us: reject({ id, label }, why). */
   function reject(ref, reason) {
+    const prem = typeof ref === "object" && ref ? snapshots.get(String(ref.id)) : null;   // "was not on purpose": the premises go too
+    const out = rejectInner(ref, reason);
+    if (out && reason === "accidental" && prem) for (const p of prem) retract(p.id);
+    return out;
+  }
+  function rejectInner(ref, reason) {
     if (ref && typeof ref === "object" && ref.id != null && !suggestions.has(String(ref.id))) {
       const label = clip(norm(ref.label ?? ref.id), o.maxLabel * 2);
       if (!label) return false;
@@ -330,9 +424,19 @@ export function createCore(options = {}) {
       const label = clip(norm(fields.label), o.maxLabel), context = clip(norm(fields.context), o.maxLabel) || undefined;
       p = pts.find((q) => q.kind === ref && q.label === label && (q.context || "") === (context || "")) || null;
     }
+    if (!p) {                                               // a point the packet's cap evicted but a shape still rests on
+      const o2 = byId ? shapes.last(String(ref)) : shapes.lastMatching(ref, clip(norm(fields.label), o.maxLabel), clip(norm(fields.context), o.maxLabel) || null);
+      if (!o2) return null;
+      shapes.forget(o2.id);
+      const out = { id: o2.id, kind: o2.kind, label: o2.label, ...(o2.context ? { context: o2.context } : {}), ...(o2.detail ? { detail: o2.detail } : {}) };
+      for (const [, used] of snapshots) used.splice(used.findIndex((q) => q.id === o2.id), 1);   // only when present; splice(-1, 1) would take the last
+      emit("retract", out);
+      return out;
+    }
     if (!p) return null;
     const out = pub(p), remains = p.count > 1;
     if (remains) p.count--; else pts.splice(pts.indexOf(p), 1);
+    shapes.forget(p.id, remains);
     for (const [id, used] of snapshots) {                      // a suggestion still on the table loses it too
       const s = suggestions.get(id);
       if (!s || s.outcome) continue;
@@ -375,9 +479,11 @@ export function createCore(options = {}) {
       out.text = clause(p);
       return out;
     });
-    const kept = (all.length > o.explainPoints
-      ? all.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p.kind) - weightOf(a.p.kind) || a.i - b.i).slice(0, o.explainPoints).sort((a, b) => a.i - b.i).map((x) => x.p)
-      : all);
+    // the person's own words lead; the rest stays chronological; over budget the most telling survive
+    const ordered = all.map((p, i) => ({ p, i })).sort((a, b) => (b.p.kind === "stated") - (a.p.kind === "stated") || a.i - b.i);
+    const kept = (ordered.length > o.explainPoints
+      ? ordered.slice(0, 1).concat(ordered.slice(1).sort((a, b) => weightOf(b.p.kind) - weightOf(a.p.kind) || a.i - b.i).slice(0, o.explainPoints - 1).sort((a, b) => a.i - b.i)).map((x) => x.p)
+      : ordered.map((x) => x.p));
     return { points: kept, total: all.length };
   }
 
@@ -395,14 +501,16 @@ export function createCore(options = {}) {
   /** Forget everything recorded in this tab. Platform detection stays. */
   function clear() {
     pts = []; cues = []; resolved = []; suggestions.clear(); snapshots.clear(); order.length = 0;
+    shapes.clear();
     for (const k of Object.keys(counts)) counts[k] = 0;
+    for (const k of Object.keys(cueCount)) cueCount[k] = 0;
     lastPointer = null;
     autopilot = false;
     emit("clear");
   }
 
   return {
-    record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, phrase, groupPhrase,
+    record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, narrative, narrativeOf, patterns, features, phrase, groupPhrase,
     propose, reject, accept, escape, retract, auditTrail, explain, clear,
     bump, stats,
     setLastPointer: (t) => { if (t) lastPointer = String(t); },
@@ -418,5 +526,5 @@ export function createCore(options = {}) {
 
 /** Format any packet (even one built elsewhere) with default or given options. */
 export function formatPrompt(pkt, options = {}) {
-  return createCore(options).prompt(pkt);
+  return createCore(options).narrativeOf(pkt, options.budgetChars ?? DEFAULTS.budgetChars);
 }

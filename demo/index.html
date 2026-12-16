@@ -77,18 +77,23 @@
   .sent { margin-top: 8px; color: var(--ok); font-weight: 600; }
   .spotlight { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 
-  /* ---------- the suggestion: one at a time, on demand explained ---------- */
-  .suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; margin: 12px 0 0; padding: 10px 12px; border: 1px solid #c7d4ff; background: #f3f6ff; border-radius: 8px; animation: rise .22s ease-out; }
-  .suggestion[hidden] { display: none; }
-  @keyframes rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-  .suggestion .label { font-weight: 600; }
-  .suggestion .actions { display: flex; gap: 6px; align-items: center; }
-  .suggestion .why { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 5px 6px; font-size: 13px; }
-  .suggestion .close { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 8px; }
-  .suggestion .trail { grid-column: 1 / -1; margin: 0; padding-top: 8px; border-top: 1px solid #d9e2ff; color: #2a3550; }
-  .suggestion .trail[hidden] { display: none; }
-  @media (max-width: 560px) { .suggestion { grid-template-columns: minmax(0, 1fr); } .suggestion .actions { flex-wrap: wrap; } }
-
+  /* ---------- the assistant: quiet until the moment, then a guess you can confirm or correct ---------- */
+  .assist-wrap { position: sticky; bottom: 12px; z-index: 5; padding: 0 16px 16px; margin-top: -56px; pointer-events: none; }
+  .assistant { pointer-events: auto; width: min(440px, 100%); margin-left: auto; background: #fff; border: 1px solid #c7d4ff; border-radius: 10px; box-shadow: 0 8px 28px #1f2a4426; padding: 8px; font-size: 14px; }
+  .assistant form { display: flex; gap: 6px; }
+  .assistant input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  #card[hidden], #card [hidden] { display: none; }
+  .assistant .reading { margin: 8px 8px 4px; font-weight: 600; line-height: 1.35; }
+  .assistant .reading::before { content: "Looks like you're "; font-weight: 400; color: var(--mute); }
+  .assistant .reading.stated::before { content: ""; }
+  .assistant .yesno, .assistant .step, .assistant .alts, .assistant .reasons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 8px 2px; }
+  .assistant .why { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 5px 6px; font-size: 13px; }
+  .assistant .close { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 8px; margin-left: auto; }
+  .assistant .trail { margin: 2px 8px 6px; padding-top: 8px; border-top: 1px solid #d9e2ff; color: #2a3550; }
+  .assistant .mute { color: var(--mute); font-size: 13px; }
+  .assistant .chip { border: 1px solid #c7d4ff; background: #f3f6ff; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .assistant .ask { margin: 8px 8px 6px; color: #2a3550; }
+  @media (max-width: 560px) { .assist-wrap { padding: 0 8px 8px; } .assistant { width: 100%; } }
   dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(440px, calc(100vw - 32px)); }
   dialog::backdrop { background: #0006; }
   dialog h2 { margin: 0 0 8px; font-size: 17px; }
@@ -112,6 +117,14 @@
   .inspector .chip.on { background: #1d5c3a; color: #c9f5db; }
   .inspector .chip.wait { background: #4a3a12; color: #ffe1a3; }
   .inspector .btn { background: #2a2f3a; border-color: #3a4050; color: var(--dark-ink); font: inherit; padding: 3px 8px; }
+  .inspector .itabs { display: flex; gap: 2px; padding: 0 14px; }
+  .inspector .itabs [role=tab] { color: var(--dark-mute); border-bottom-color: transparent; }
+  .inspector .itabs [role=tab][aria-selected=true] { color: var(--dark-ink); border-bottom-color: #ffb224; }
+  .inspector form { display: grid; gap: 6px; margin-bottom: 10px; font: 12px/1.4 system-ui, sans-serif; }
+  .inspector form label { display: flex; flex-direction: column; gap: 2px; color: var(--dark-mute); }
+  .inspector form label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--dark-ink); }
+  .inspector form input[type=text], .inspector form input[type=password] { background: #0f1116; border: 1px solid #2a2f3a; color: var(--dark-ink); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, Menlo, monospace; }
+  table.plain th:last-child, table.plain td:last-child { text-align: left; }
   .inspector .empty { color: var(--dark-mute); }
 
   footer.page { margin-top: 20px; color: var(--mute); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -119,9 +132,8 @@
 
 <div class="wrap">
   <header class="page">
-    <h1><code>intent</code> demo: a page that knows what you already did</h1>
-    <p>A fictional account page. Its suggestions are picked from what you did here, offered only when the library says the moment is welcome, and each one can explain itself.</p>
-    <p class="try">Try: choose <b>Pro</b>, open <b>Billing</b>, then come back to <b>Plan</b>.</p>
+    <h1><code>intent</code> demo: an account page that reads what you are doing</h1>
+    <p>Use the page as you would any account page. Nothing is scripted. When the library says the moment is right, Fern's assistant says what it thinks you are doing, as a guess: confirm it, correct it, or just tell it in a line. Every next step can explain itself.</p>
   </header>
 
   <div class="cols">
@@ -133,16 +145,6 @@
         <button role="tab" id="tab-billing" data-tab="billing" aria-selected="false" aria-controls="panel-billing" tabindex="-1">Billing</button>
         <button role="tab" id="tab-security" data-tab="security" aria-selected="false" aria-controls="panel-security" tabindex="-1">Security</button>
         <button role="tab" id="tab-help" data-tab="help" aria-selected="false" aria-controls="panel-help" tabindex="-1">Help</button>
-      </div>
-
-      <div id="sug" class="suggestion" role="status" data-signal-ignore hidden>   <!-- its own buttons are not intent about the task: accept()/reject() record the answer -->
-        <div class="label" id="sug-label"></div>
-        <div class="actions">
-          <button class="btn primary" id="sug-act"></button>
-          <button class="why" id="sug-why" aria-expanded="false" aria-controls="sug-trail">How was this picked?</button>
-          <button class="close" id="sug-close" aria-label="Dismiss suggestion">×</button>
-        </div>
-        <p class="trail" id="sug-trail" hidden></p>
       </div>
 
       <div role="tabpanel" id="panel-plan" data-signal="Plan" aria-labelledby="tab-plan" tabindex="0"><div class="pane">
@@ -253,29 +255,65 @@
           <p class="sent" id="sent" hidden></p>
         </form>
       </div></div>
+
+
+    <div class="assist-wrap">
+      <section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore>
+        <form id="say" autocomplete="off"><input id="say-input" type="text" placeholder="Tell Fern what you need…" aria-label="Tell Fern what you need"><button class="btn" type="submit">Say</button></form>
+        <div id="card" hidden>
+          <p class="reading" id="reading"></p>
+          <div class="yesno" id="yesno" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></div>
+          <div class="step" id="step" hidden>
+            <button class="btn primary" id="doit"></button><button class="why" id="why" aria-expanded="false" aria-controls="trail">How was this picked?</button><button class="close" id="close" aria-label="Dismiss">×</button>
+            <p class="trail" id="trail" hidden></p>
+          </div>
+          <div class="alts" id="alts" hidden><span class="mute">Rather:</span><span id="alt-chips"></span><button class="why" id="type-it">Type it</button></div>
+          <div class="reasons" id="reasons" hidden><span class="mute">Why not?</span><button class="btn" data-reason="not-now">Not now</button><button class="btn" data-reason="wrong">Wrong</button><button class="btn" data-reason="accidental">Wasn't on purpose</button></div>
+          <p class="ask" id="ask" hidden></p>
+        </div>
+      </section>
+    </div>
     </div>
 
+
     <!-- ======================= developer inspector ======================= -->
-    <details class="inspector" id="insp" data-signal-ignore>   <!-- developer chrome: not what the product's user did -->
+    <details class="inspector" id="insp" data-signal-ignore>
       <summary>Developer inspector</summary>
+      <div class="itabs" role="tablist" aria-label="Inspector">
+        <button role="tab" aria-selected="true" data-itab="decision">Decision</button>
+        <button role="tab" aria-selected="false" data-itab="sees">What the library sees</button>
+      </div>
       <div class="body">
-        <p class="note">Not part of the product. This is what the library sees, live. Users never see it: they get the suggestion and, on demand, its trail.</p>
-        <h4>readiness <button class="btn" id="insp-reset">Reset</button></h4>
-        <div class="kv" id="insp-ready"></div>
-        <h4>on the table</h4>
-        <pre id="insp-table"></pre>
-        <h4>trail (auditTrail)</h4>
-        <pre id="insp-trail"></pre>
-        <h4>prompt()</h4>
-        <pre id="insp-prompt"></pre>
-        <h4>packet()</h4>
-        <pre id="insp-packet"></pre>
-        <h4>stats() raw input counts, opt-in, never points</h4>
-        <pre id="insp-stats"></pre>
+        <div data-ipanel="decision">
+          <p class="note">The local engine reads the shapes the library names. Or plug any OpenAI-compatible endpoint: the key stays in this tab's memory and is never stored or sent anywhere else.</p>
+          <form id="model-form" autocomplete="off">
+            <label>Base URL <input id="m-base" type="text" placeholder="https://api.openai.com/v1" spellcheck="false"></label>
+            <label>Model <input id="m-model" type="text" placeholder="gpt-4o-mini" spellcheck="false"></label>
+            <label>Key <input id="m-key" type="password" placeholder="sk-…" spellcheck="false"></label>
+            <label class="check"><input type="checkbox" id="m-use"> Use the model (falls back to the local engine on any error)</label>
+          </form>
+          <h4>last decision</h4>
+          <pre id="insp-decision">(none yet)</pre>
+          <h4>request / response</h4>
+          <pre id="insp-exchange">(no model call yet)</pre>
+        </div>
+        <div data-ipanel="sees" hidden>
+          <h4>readiness <button class="btn" id="insp-reset">Reset</button></h4>
+          <div class="kv" id="insp-ready"></div>
+          <h4>trail (what the user can open)</h4>
+          <pre id="insp-trail"></pre>
+          <h4>narrative (what a model reads)</h4>
+          <pre id="insp-prompt"></pre>
+          <h4>features (for a classifier)</h4>
+          <pre id="insp-features"></pre>
+          <h4>packet</h4>
+          <pre id="insp-packet"></pre>
+          <h4>stats, raw input counts, opt-in, never points</h4>
+          <pre id="insp-stats"></pre>
+        </div>
       </div>
     </details>
   </div>
-
   <footer class="page">
     <span>Built with <a href="https://github.com/jbvsmo/intent" target="_blank" rel="noopener">@jbvsmo/intent</a> (MIT)</span>
     <a href="https://www.npmjs.com/package/@jbvsmo/intent" target="_blank" rel="noopener">npm</a>
@@ -283,6 +321,12 @@
   </footer>
 </div>
 
+<dialog id="compare">
+  <h2>Monthly or annual</h2>
+  <table class="plain"><tbody id="compare-rows"></tbody></table>
+  <p class="hint" id="compare-note"></p>
+  <div class="actions"><button class="btn" id="compare-keep">Keep monthly</button><button class="btn primary" id="compare-switch">Switch to annual</button></div>
+</dialog>
 <dialog id="refund">
   <h2>Refund request</h2>
   <dl id="refund-fields"></dl>

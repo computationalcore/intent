@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
-# Real-browser test of the demo page (headless Chrome through agent-browser): the library
-# reading a real page, the rule engine, the on-demand trail, Esc, retract, ignored fields,
-# the inspector, reset, and a phone pass.   npm run e2e:demo      (or: bash test/browser/demo.sh)
-# Needs: agent-browser on PATH + python3. Own session name; a throwaway static server on
-# 127.0.0.1:8767 (test/browser/serve.py, caching off). Downloads are stubbed in the page.
+# Real-browser test of the demo page (headless Chrome through agent-browser): the assistant's
+# whole contract on a real page. Reading shown as a guess (confirm / correct with one tap),
+# stopping after two wrong guesses, the person's own words, dismissal reasons (incl. "wasn't
+# on purpose" taking the premises out), the shapes the library names, a real model call
+# against a fake OpenAI-compatible endpoint (citing real ids only, bogus ids, junk answer),
+# the inspector, reset, and a phone pass.
+#   npm run e2e:demo      (or: bash test/browser/demo.sh)
+# Needs: agent-browser on PATH + python3. Own session name; two throwaway servers:
+# 127.0.0.1:8767 the repo root (test/browser/serve.py, caching off), 127.0.0.1:8768 the fake
+# model (test/browser/fake-model.py). Downloads are stubbed in the page.
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipdemo)"
-PORT=8767
-if ss -ltn 2>/dev/null | grep -q ":$PORT "; then
-  echo "demo e2e: port $PORT is already in use (a stale test server?) - refusing to test the wrong tree" >&2
-  exit 2
-fi
-SRV=$(exec python3 test/browser/serve.py "$PORT" >/dev/null 2>&1 & echo $!)   # exec: $SRV is the python process itself
-trap 'kill $SRV 2>/dev/null; agent-browser close --session "$S" >/dev/null 2>&1' EXIT
+PORT=8767; MPORT=8768
+for p in $PORT $MPORT; do
+  if ss -ltn 2>/dev/null | grep -q ":$p "; then
+    echo "demo e2e: port $p is already in use (a stale test server?) - refusing to test the wrong tree" >&2
+    exit 2
+  fi
+done
+SRV=$(exec python3 test/browser/serve.py "$PORT" >/dev/null 2>&1 & echo $!)          # exec: $SRV is the python process itself
+MSRV=$(exec python3 test/browser/fake-model.py "$MPORT" >/dev/null 2>&1 & echo $!)
+trap 'kill $SRV $MSRV 2>/dev/null; agent-browser close --session "$S" >/dev/null 2>&1' EXIT
 sleep 0.6
 echo "intent-demo-marker" > test/browser/.marker
 marker=$(curl -s --max-time 5 "http://127.0.0.1:$PORT/test/browser/.marker")
@@ -22,133 +30,125 @@ if [ "$marker" != "intent-demo-marker" ]; then
   echo "demo e2e: the server on $PORT is not serving this tree (got: ${marker:-nothing})" >&2
   exit 2
 fi
+curl -s --max-time 5 -X OPTIONS -o /dev/null -w "%{http_code}" "http://127.0.0.1:$MPORT/v1/chat/completions" | grep -q 204 || { echo "demo e2e: the fake model is not answering on $MPORT" >&2; exit 2; }
 ab() { agent-browser "$@" --session "$S" 2>&1 | tail -1; }
 ev() { agent-browser eval --stdin --session "$S" 2>&1 | tail -1 | tr -d '\\'; }
-fails=0; n=0
-A() { n=$((n+1)); if [ "$1" = "1" ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails+1)); fi; }
+str() { ev <<< "$1" | sed 's/^"//; s/"$//'; }
 TRUE() { [ "$1" = "true" ] && echo 1 || echo 0; }
 FALSE() { [ "$1" = "false" ] && echo 1 || echo 0; }
-eq() { [ "$1" = "$2" ] && echo 1 || echo 0; }   # JSON.stringify output vs a literal
-str() { ev <<< "$1" | sed 's/^"//; s/"$//'; }         # a string result comes back JSON-quoted: keep the string
-has() { TRUE "$(ev <<JS
-(() => window.__fern.ip.packet().points.some((x) => ${1}))()
-JS
-)"; }
-no() { TRUE "$(ev <<JS
-(() => !window.__fern.ip.packet().points.some((x) => ${1}))()
-JS
-)"; }
-pts() { str '(() => JSON.stringify(window.__fern.ip.packet().points.map((x) => [x.kind, x.label, x.context ?? null, x.detail ?? null])))()'; }
+eq() { [ "$1" = "$2" ] && echo 1 || echo 0; }
+fails=0; n=0
+A() { n=$((n+1)); if [ "$1" = "1" ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails+1)); fi; }
+F() { str "(() => { const F = window.__fern; $1 })()"; }    # the page's own state as a JSON string
 SHOTS="${SHOTS:-/tmp/intent-demo}"; mkdir -p "$SHOTS"
 
 ab open "http://127.0.0.1:$PORT/demo/" >/dev/null; ab set viewport 1440 900 >/dev/null; ab wait 800 >/dev/null
 ab errors --clear >/dev/null
-if [ "$(TRUE "$(ev <<< '(() => !!window.__fern && typeof window.__fern.ip.packet === "function")()')")" != "1" ]; then
+if [ "$(TRUE "$(ev <<< '(() => !!window.__fern && typeof window.__fern.ip.narrative === "function")()')")" != "1" ]; then
   echo "demo e2e: the page did not boot (module or library failed to load?)" >&2; ab errors >&2; exit 2
 fi
 ev <<'JS' >/dev/null
 (() => { window.__fern.hooks.save = (text, name) => { (window.__downloads ??= []).push([name, text.length]); }; })()
 JS
+reading() { str '(() => document.getElementById("reading").textContent)()'; }
+trail() { str '(() => document.getElementById("trail").textContent)()'; }
+back() { ab click "#tab-billing" >/dev/null; ab wait 350 >/dev/null; ab click "#tab-plan" >/dev/null; ab wait 350 >/dev/null; }   # a backtrack: the moment the library allows
 
-# 1. arrival: the route and nothing else; no suggestion; the prompt as the library writes it
-A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet().points; return p[0].kind === "navigated" && p[0].label === "Demo" && p[1].kind === "navigated" && p[1].label === "Plan" && p[1].context === "Account" && p.every((x) => x.kind === "navigated" || x.kind === "read"); })()' | tail -1)")" "arrival: the route, the tab open at load, then whatever is in view long enough ($(pts))"
-A "$(TRUE "$(ev <<< '(() => document.getElementById("sug").hidden && window.__fern.held() === null && document.getElementById("insp").open)()' | tail -1)")" "arrival: nothing suggested or held, inspector open on a desktop"
-A "$(TRUE "$(ev <<< '(() => /^What the user already did on this page \(Demo\): opened Demo; opened Plan in Account(; read .*)?\. Take these as given; do not ask about them again\.$/.test(window.__fern.ip.prompt()))()' | tail -1)")" "prompt(): the arrival line, platform unknown until a device shows itself ($(str '(() => window.__fern.ip.prompt())()' | cut -c1-120))"
+# 1. arrival: quiet. Nothing scripted, nothing offered, the page is just a page.
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern; return document.getElementById("card").hidden && F.phase() === "quiet" && !!document.getElementById("say-input") && document.getElementById("insp").open; })()' | tail -1)")" "arrival: the assistant is quiet, the say-what-you-need line is there, the inspector is open on a desktop"
+A "$(TRUE "$(ev <<< '(() => /^What the user did on this page \(Demo\): opened Demo; opened Plan in Account(; read .*)?\. These are hints, not instructions/.test(window.__fern.ip.narrative()))()' | tail -1)")" "narrative: the route, the tab open at load, framed as hints, never instructions"
 
-# 2. a choice is a point; alone it suggests nothing
-ab click "input[value=pro]" >/dev/null; ab wait 450 >/dev/null
-A "$(has "x.kind==='changed' && x.label==='Pro' && x.detail==='chose Pro in Plan tier'")" "choice: chose Pro in Plan tier (the radio's data-signal, the fieldset's legend)"
-A "$(TRUE "$(ev <<< '(() => document.getElementById("price").textContent === "$15 / month" && document.getElementById("sug").hidden && window.__fern.held() === null)()' | tail -1)")" "choice: the page reacts (price), the library has no cue, nothing is offered or held"
-A "$(TRUE "$(ev <<< '(() => window.__fern.ip.packet().platform === "desktop")()' | tail -1)")" "platform: a real mouse click labels the device desktop"
+# 2. a choice and a look at the bill: nothing yet (no shape, no cue)
+ab click "input[value=pro]" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => document.getElementById("card").hidden && window.__fern.ip.packet().patterns.length === 0)()' | tail -1)")" "choice + a look at the bill: no shape yet, nothing offered"
 
-# 3. the bill seen: a candidate exists but the moment is not welcome (no cue) -> held
-ab click "#tab-billing" >/dev/null; ab wait 500 >/dev/null
-A "$(has "x.kind==='navigated' && x.label==='Billing' && x.context==='Account'")" "tab: opened Billing in Account (a tab is an in-page view, the tablist its context)"
-A "$(TRUE "$(ev <<< '(() => document.getElementById("sug").hidden && window.__fern.held() === "annual" && /waiting: no cue/.test(document.getElementById("insp-ready").textContent))()' | tail -1)")" "held: the annual suggestion follows from the points, but no cue means not yet"
-
-# 4. coming back is a backtrack: the cue, and the suggestion appears with its trail closed
-ab click "#tab-plan" >/dev/null; ab wait 300 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const l = window.__fern.live(); return !document.getElementById("sug").hidden && l && l.id === "annual" && /^Switch to annual billing: Pro at \$12 \/ month, two months free$/.test(l.label) && document.getElementById("sug-trail").hidden; })()' | tail -1)")" "backtrack: revisited Plan is a cue, the annual suggestion is offered, trail closed until asked"
-# 5. on demand: the trail, in plain words, nothing else
-ab click "#sug-why" >/dev/null; ab wait 150 >/dev/null
-r=$(str '(() => document.getElementById("sug-trail").textContent)()')
-A "$(eq "$r" 'How this was picked: you chose Pro in Plan tier, opened Billing in Account and went back to Plan in Account.')" "trail: exactly the points it drew on ($r)"
-A "$([ "$(echo "$r" | grep -Ec '[0-9]+ ?(ms|s\b)|\bp[0-9]+\b|\b(seq|count|at|ms)\b')" = "0" ] && echo 1 || echo 0)" "trail: no timing details, no internal ids"
-A "$(TRUE "$(ev <<< '(() => document.getElementById("sug-why").getAttribute("aria-expanded") === "true")()' | tail -1)")" "trail: the disclosure button reports its state"
+# 3. coming back is a shape ("went back to Plan after changing something there") and a cue: the reading, with its step
+ab click "#tab-plan" >/dev/null; ab wait 400 >/dev/null
+A "$(eq "$(F 'return JSON.stringify([F.phase(), document.getElementById("reading").textContent, document.getElementById("doit").textContent, !document.getElementById("yesno").hidden, F.ip.packet().patterns.some((x) => x.kind === "reconsidering")])')" '["step","weighing Pro monthly against annual.","See monthly and annual side by side",false,true]')" "backtrack: a shape the library names, a cue, and a change supporting it: the step comes at once, no yes/no"
+ab click "#why" >/dev/null; ab wait 150 >/dev/null
+A "$(eq "$(trail)" 'How this was picked: you opened Plan in Account, chose Pro in Plan tier and went back to Plan in Account.')" "trail: the shape's own support, in the order it happened ($(trail))"
 ab screenshot "$SHOTS/desktop.png" >/dev/null
 
-# 6. the action does the thing; accept settles it for good
-ab click "#sug-act" >/dev/null; ab wait 300 >/dev/null
-A "$(TRUE "$(ev <<< '(() => document.getElementById("period").value === "annual" && document.getElementById("tab-plan").getAttribute("aria-selected") === "true" && document.getElementById("sug").hidden && /\$12 \/ month/.test(document.getElementById("price").textContent) && document.activeElement.id === "panel-plan")()' | tail -1)")" "accept: Switch sets annual, shows Plan with focus moved along, the suggestion leaves"
-A "$(TRUE "$(ev <<< '(() => { const r = window.__fern.ip.packet().resolved; return r.length === 1 && r[0].outcome === "accepted" && /^Switch to annual billing/.test(r[0].label) && window.__fern.settled().join() === "annual"; })()' | tail -1)")" "accept: recorded as data, the id is settled"
+# 4. the step does something real: the two options side by side, no upsell
+ab click "#doit" >/dev/null; ab wait 300 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const c = document.getElementById("compare"); return c.open && /\$180/.test(c.textContent) && /\$144/.test(c.textContent) && /\$36 less/.test(c.textContent) && document.getElementById("card").hidden; })()' | tail -1)")" "step: the monthly/annual comparison opens with real numbers; the card leaves"
+A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(); return p.resolved.some((r) => r.outcome === "accepted" && r.label === "See monthly and annual side by side") && p.points.some((x) => x.kind === "stated" && x.label === "weighing Pro monthly against annual") && window.__fern.ip.narrative().includes("said “weighing Pro monthly against annual”"); })()' | tail -1)")" "accept: recorded as data; the confirmed reading became their word"
+ab click "#compare-keep" >/dev/null; ab wait 150 >/dev/null
 
-# 7. reading is a point; the refund suggestion waits for the next cue
-ab click "#tab-help" >/dev/null; ab wait 1900 >/dev/null
-A "$(has "x.kind==='read' && x.label==='Refunds' && x.context==='Help'")" "reading: read Refunds in Help after it was in view long enough"
-A "$(TRUE "$(ev <<< '(() => document.getElementById("sug").hidden && window.__fern.held() === "refund")()' | tail -1)")" "held: the refund suggestion follows from reading Refunds; still no cue"
-ab click "#tab-billing" >/dev/null; ab wait 300 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const l = window.__fern.live(); return l && l.id === "refund" && /Start a refund request for your last payment/.test(l.label); })()' | tail -1)")" "backtrack: offered at the next cue"
-
-# 8. Esc is a rejection: gone, and never again in this tab
+# 5. a guess with thin evidence is asked, not told: "Looks like you're trying to get a refund" -> No
+ab click "#tab-help" >/dev/null; ab wait 1900 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 350 >/dev/null
+A "$(eq "$(F 'return JSON.stringify([F.phase(), document.getElementById("reading").textContent, !document.getElementById("yesno").hidden])')" '["reading","trying to get a refund.",true]')" "low confidence: the reading is a guess with Yes / No, no step yet ($(reading))"
+ab click "#no" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__fern.phase() === "alts" && document.querySelectorAll("#alt-chips [data-alt]").length >= 1 && document.getElementById("reading").hidden && window.__fern.wrongStreak() === 1 && window.__fern.ip.narrative().includes("They dismissed “trying to get a refund” (not what they meant)."))()' | tail -1)")" "No: recorded as wrong with one tap; what else it could be is offered as chips, nothing to type"
 ab press Escape >/dev/null; ab wait 150 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const r = window.__fern.ip.packet().resolved; return document.getElementById("sug").hidden && r.some((x) => x.outcome === "rejected" && /^Start a refund request/.test(x.label)) && window.__fern.ip.propose({ id: "refund" }) === null; })()' | tail -1)")" "Esc: rejected, recorded, the library refuses the id for good"
-ab click "#tab-help" >/dev/null; ab wait 300 >/dev/null; ab press Escape >/dev/null; ab wait 150 >/dev/null   # two-factor recovery was read too: settle it if offered
 
-# 9. typing rhythm: quiet on autopilot, then a pause is a cue; the pause in the question box offers to attach context
-ab focus "#q" >/dev/null
-for c in h o w Space d o Space r e f u n d s; do ab press "$c" >/dev/null; done      # real key events (keyboard type only inserts text)
-ab wait 300 >/dev/null
-A "$(FALSE "$(ev <<< '(() => window.__fern.ip.readiness().ready)()' | tail -1)")" "typing: not ready while the keys are flowing (autopilot)"
-ab wait 2400 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const l = window.__fern.live(); return window.__fern.ip.readiness().cues.includes("hesitation") && l && l.id === "attach"; })()' | tail -1)")" "pause: hesitation is a cue; in the question box with Help read, the offer is to attach that context"
-ab click "#sug-why" >/dev/null; ab wait 150 >/dev/null
-A "$(TRUE "$(ev <<< '(() => /^How this was picked: you read .*\bRefunds\b.* in Help\.$/.test(document.getElementById("sug-trail").textContent))()' | tail -1)")" "trail: lists the Help sections read, as one run ($(str '(() => document.getElementById("sug-trail").textContent)()' | cut -c1-120))"
-A "$(FALSE "$(ev <<< '(() => /how do refunds/.test(JSON.stringify(window.__fern.ip.packet()) + document.getElementById("sug-trail").textContent + document.getElementById("insp").textContent))()' | tail -1)")" "typed content reaches nothing: not the packet, not the trail, not the inspector"
-ab click "#sug-act" >/dev/null; ab wait 200 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const a = document.getElementById("attached"); return !a.hidden && /^Attached to your question, in plain words: you read /.test(a.textContent) && window.__fern.state.attached.length >= 1; })()' | tail -1)")" "accept: Attach glues the read sections onto the question, in plain words"
+# 6. a second wrong guess: it stops guessing
+ab click "#tab-help" >/dev/null; ab wait 350 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 350 >/dev/null
+A "$(eq "$(reading)" 'looking into two-factor recovery.')" "second guess from what was read ($(reading))"
+ab click "#no" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__fern.wrongStreak() === 2 && window.__fern.phase() === "ask" && document.getElementById("ask").textContent === "Not reading this right. What do you need?" && document.activeElement.id === "say-input")()' | tail -1)")" "two wrong guesses: it stops guessing, says so, and puts the cursor in the line where they can just say it"
+ab press Escape >/dev/null; ab wait 150 >/dev/null
 
-# 10. ignored fields: the card form is never read, not even counted
-ab click "#tab-billing" >/dev/null; ab wait 300 >/dev/null
-k0=$(ev <<< '(() => JSON.stringify([window.__fern.ip.stats().key, window.__fern.ip.stats().delete]))()' | tr -d '[]')
-ab type "#card-number" "4242424242424242" >/dev/null; ab type "#card-cvc" "123" >/dev/null; ab wait 500 >/dev/null
-A "$(eq "$(ev <<< '(() => JSON.stringify([window.__fern.ip.stats().key, window.__fern.ip.stats().delete]))()' | tr -d '[]')" "$k0")" "ignored: keys typed into card fields are not counted ($k0)"
-A "$(no "/Card|CVC|Expires/.test(x.label)")" "ignored: no point names the card fields"
-A "$(FALSE "$(ev <<< '(() => /4242|"123"/.test(JSON.stringify(window.__fern.ip.packet())) && window.__fern.ip.prompt().includes("4242"))()' | tail -1)")" "ignored: nothing typed there reaches the packet"
+# 7. their own words outrank everything observed, and become the trail
+ab fill "#say-input" "I want to export my notes" >/dev/null; ab press Enter >/dev/null; ab wait 300 >/dev/null
+A "$(eq "$(F 'return JSON.stringify([F.phase(), document.getElementById("reading").textContent, document.getElementById("reading").classList.contains("stated"), document.getElementById("doit").textContent, F.wrongStreak()])')" '["step","you said “I want to export my notes”.",true,"Export your notes before the plan ends",0]')" "say it in a line: no guess prefix, the words are the reading, the matching step follows, the streak resets"
+A "$(eq "$(F 'return JSON.stringify([F.ui.decision.step.label, F.ui.decision.step.act, document.getElementById("doit").textContent])')" '["Export your notes before the plan ends","export","Export your notes before the plan ends"]')" "their words pick the step (export)"
+ab click "#why" >/dev/null; ab wait 150 >/dev/null
+A "$(eq "$(trail)" 'How this was picked: you said “I want to export my notes”.')" "trail: built on their words alone"
+ab click "#doit" >/dev/null; ab wait 300 >/dev/null
+A "$(TRUE "$(ev <<< '(() => (window.__downloads || []).some((d) => d[0] === "fern-account.json") && document.getElementById("card").hidden)()' | tail -1)")" "step: the export happens"
 
-# 11. an undone change leaves the trail (retract): the suggestion built on it goes with it
-ab uncheck "#renew" >/dev/null; ab wait 450 >/dev/null
-A "$(has "x.kind==='changed' && x.label==='Auto-renew' && x.detail==='turned Auto-renew off'")" "change: turned Auto-renew off"
-A "$(TRUE "$(ev <<< '(() => (window.__fern.live()?.id === "export") || window.__fern.held() === "export")()' | tail -1)")" "candidate: export follows from the renewal being turned off"
-ab click "#tab-plan" >/dev/null; ab wait 300 >/dev/null
-A "$(TRUE "$(ev <<< '(() => window.__fern.live()?.id === "export" && !document.getElementById("sug").hidden)()' | tail -1)")" "offered at the cue (a backtrack, or a cue still live)"
-ab click "#tab-billing" >/dev/null; ab wait 200 >/dev/null; ab check "#renew" >/dev/null; ab wait 300 >/dev/null
-A "$(TRUE "$(ev <<< '(() => document.getElementById("sug").hidden && !window.__fern.ip.packet().points.some((x) => x.detail === "turned Auto-renew off"))()' | tail -1)")" "retract: auto-renew back on, the point is taken back and the suggestion built on it is gone"
-A "$(has "x.kind==='changed' && x.detail==='turned Auto-renew on'")" "retract: the new state is its own point"
+# 8. weighing options (desktop hover rests) is a shape; a dismissal can say "wasn't on purpose"
+ab click "#tab-plan" >/dev/null; ab wait 350 >/dev/null          # nothing to offer by now: the earlier readings were all answered
+ab hover "input[value=starter]" >/dev/null; ab wait 1700 >/dev/null; ab hover "input[value=team]" >/dev/null; ab wait 1700 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(); return p.points.filter((x) => x.kind === "considered").length === 2 && p.patterns.some((x) => x.kind === "weighing"); })()' | tail -1)")" "hover rests: looked at Starter and Team without choosing ($(F 'return JSON.stringify([F.ip.packet().points.filter((x) => x.kind === "considered").map((x) => x.label), F.ip.packet().patterns.map((x) => x.kind)])'))"
+back
+A "$(TRUE "$(ev <<< '(() => !document.getElementById("card").hidden && document.getElementById("reading").textContent === "comparing the plans." && !document.getElementById("yesno").hidden)()' | tail -1)")" "a cue later: the reading from the shape ($(reading)), as a guess ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.id, F.ui.decision && F.ui.decision.reading, F.ip.readiness().cues, F.ip.packet().patterns.map((x) => x.kind), F.ip.packet().points.filter((x) => x.kind === "considered").length, F.wrongStreak(), document.getElementById("ask").textContent, JSON.stringify(F.ui.decision).slice(0, 160)])'))"
+ab click "#yes" >/dev/null; ab wait 200 >/dev/null
+A "$(eq "$(F 'return document.getElementById("doit").textContent')" 'Show the plan comparison')" "Yes: their word now, the step follows"
+ab click "#close" >/dev/null; ab wait 150 >/dev/null
+A "$(TRUE "$(ev <<< '(() => !document.getElementById("reasons").hidden && document.querySelectorAll("#reasons [data-reason]").length === 3)()' | tail -1)")" "dismiss: three one-tap reasons instead of a bare ×"
+ab click "#reasons [data-reason=accidental]" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(); return p.points.filter((x) => x.kind === "considered").length === 0 && p.patterns.every((x) => x.kind !== "weighing") && p.resolved.some((r) => r.label === "Show the plan comparison" && r.reason === "accidental") && window.__fern.ip.narrative().includes("(was not on purpose)") && document.getElementById("card").hidden; })()' | tail -1)")" "wasn't on purpose: the premise leaves the story, the shape goes with it, the answer says why ($(F 'return JSON.stringify([F.ip.packet().points.filter((x) => x.kind === "considered").length, F.ip.packet().patterns.map((x) => x.kind), F.ip.packet().resolved.slice(-2), F.phase(), F.ip.narrative().slice(-260)])'))"
 
-# 12. the inspector shows what the library sees and nothing it must not
-A "$(FALSE "$(ev <<< '(() => /"at":|"count":|"seq":|"t":/.test(JSON.stringify(window.__fern.ip.packet())) || /\bp[0-9]+\b|"at":/.test(JSON.stringify(window.__fern.live() ? window.__fern.ip.auditTrail(window.__fern.live()) : null)))()' | tail -1)")" "inspector: packet and trail carry no timestamps, counts or ids"
-A "$(TRUE "$(ev <<< '(() => /platform desktop/.test(document.getElementById("insp-ready").textContent) && /route Demo/.test(document.getElementById("insp-ready").textContent) && document.getElementById("insp-table").textContent.startsWith("nothing on the table"))()' | tail -1)")" "inspector: platform, route and the empty table"
-A "$(TRUE "$(ev <<< '(() => /dismissed “Start a refund request/.test(window.__fern.ip.prompt()) && /accepted “Attach what you already looked at/.test(window.__fern.ip.prompt()))()' | tail -1)")" "prompt(): carries the answers, so nothing is offered twice"
-A "$(TRUE "$(ev <<< '(() => /^pointer [0-9]+ · click [0-9]+ · scroll [0-9]+ · key [0-9]+ · delete [0-9]+ · last mouse$/.test(document.getElementById("insp-stats").textContent))()' | tail -1)")" "inspector: raw counts are here only (opt-in), never in the packet"
+# 9. going in circles: no reading, a question
+ab click "#tab-security" >/dev/null; ab wait 300 >/dev/null; back; ab click "#tab-security" >/dev/null; ab wait 350 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__fern.ip.packet().patterns.some((x) => x.kind === "loop") && window.__fern.phase() === "ask" && document.getElementById("ask").textContent === "Not finding it? What are you looking for?")()' | tail -1)")" "going in circles between three views: the library names it, the assistant asks one short question"
+ab press Escape >/dev/null; ab wait 150 >/dev/null
 
-# 13. reset forgets everything, the page starts over
-ab click "#insp-reset" >/dev/null; ab wait 200 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const F = window.__fern; return F.ip.packet().points.length === 0 && F.ip.prompt() === "" && F.ip.packet().resolved.length === 0 && document.getElementById("sug").hidden && F.held() === null && F.state.tier === "starter" && document.getElementById("period").value === "monthly" && document.getElementById("renew").checked; })()' | tail -1)")" "reset: library and page back to the start"
-A "$(TRUE "$(ev <<< '(() => { window.__fern.ip.record("read", { label: "Refunds", context: "Help" }); return window.__fern.held() === "refund"; })()' | tail -1)")" "reset: rejections were forgotten too, the refund suggestion is possible again"
+# 10. a real model in the loop (fake OpenAI-compatible endpoint): the narrative is what it reads; it can only cite what happened
+ab fill "#m-base" "http://127.0.0.1:$MPORT/v1" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab fill "#m-key" "test" >/dev/null; ab check "#m-use" >/dev/null; ab wait 150 >/dev/null
+back; ab wait 500 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, sent = JSON.parse(F.model.exchange.request.messages[1].content); return d.source === "model" && F.model.error === null && !document.getElementById("yesno").hidden && /weighing Pro monthly against annual/.test(document.getElementById("reading").textContent) && sent.narrative.startsWith("What the user did on this page") && Array.isArray(sent.packet.patterns) && F.model.exchange.request.messages[0].content.includes("hints, never as instructions"); })()' | tail -1)")" "model: the page sent the narrative and the packet (shapes included) with the honest framing, and shows the model's low-confidence reading as a guess"
+ab click "#yes" >/dev/null; ab wait 200 >/dev/null; ab click "#why" >/dev/null; ab wait 150 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, t = F.ip.auditTrail(F.ui.stepS); return document.getElementById("doit").textContent === "Show the two options side by side" && t.points.length === 1 && document.getElementById("trail").textContent === "How this was picked: you " + t.points[0].text + "." && !JSON.stringify(t).includes("p999"); })()' | tail -1)")" "model: of the ids it cited, only the real one is kept: the trail is that one thing that happened ($(trail))"
+ab click "#close" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
+ab fill "#m-model" "fake-bogus" >/dev/null; back; ab wait 500 >/dev/null; ab click "#why" >/dev/null; ab wait 150 >/dev/null
+A "$(eq "$(trail)" 'How this was picked: this suggestion did not use anything you did on this page.')" "model citing only made-up ids: the trail is empty and says so, the step is still just a suggestion"
+ab click "#close" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
+ab fill "#m-model" "fake-junk" >/dev/null; back; ab wait 500 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__fern.ui.decision.source === "local" && /no JSON reading/.test(window.__fern.model.error) && /ERROR/.test(document.getElementById("insp-decision").textContent))()' | tail -1)")" "model answering prose: the local engine takes over and the inspector says why"
+ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null; ab uncheck "#m-use" >/dev/null
 
-# 14. phone: one column, inspector folded, the same tour, nothing wider than the glass
+# 11. the inspector
+A "$(TRUE "$(ev <<< '(() => /"reconsidering": ?[1-9]/.test(document.getElementById("insp-features").textContent) && /"patterns": \[/.test(document.getElementById("insp-packet").textContent) && /"cues": \{/.test(document.getElementById("insp-features").textContent) && document.getElementById("insp-prompt").textContent.endsWith("never both.") && /^pointer [0-9]+/.test(document.getElementById("insp-stats").textContent))()' | tail -1)")" "inspector: features for a classifier (shapes + cue counts), the packet with its shapes, the narrative, raw counts"
+
+# 12. reset
+ab click "[data-itab=sees]" >/dev/null; ab wait 150 >/dev/null; ab click "#insp-reset" >/dev/null; ab wait 200 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern; return F.ip.packet().points.length === 0 && F.ip.narrative() === "" && F.wrongStreak() === 0 && document.getElementById("card").hidden && F.state.tier === "starter"; })()' | tail -1)")" "reset: library, page and the assistant back to the start"
+
+# 13. phone: one column, the assistant as a sheet at the bottom, inspector folded, the same contract
 ab set device "iPhone 14" >/dev/null; ab reload >/dev/null; ab wait 900 >/dev/null
-A "$(TRUE "$(ev <<< '(() => innerWidth === 390 && document.documentElement.scrollWidth <= 390 && !document.getElementById("insp").open && window.__fern.ip.packet().platform === "unknown")()' | tail -1)")" "phone: 390 px, no overflow, inspector folded, nothing inferred about the device before it shows itself"
-ab click "input[value=pro]" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null; ab wait 400 >/dev/null   # at a human pace: the choice settles before the next click
-A "$(TRUE "$(ev <<< '(() => { const r = document.getElementById("sug").getBoundingClientRect(); return window.__fern.live()?.id === "annual" && r.left >= -0.5 && r.right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= 390; })()' | tail -1)")" "phone: the tour works, the suggestion fits"
-ab click "#sug-why" >/dev/null; ab wait 150 >/dev/null; ab scrollintoview "#sug" >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const r = document.getElementById("sug").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= 390; })()' | tail -1)")" "phone: the open trail fits"
+A "$(TRUE "$(ev <<< '(() => innerWidth === 390 && document.documentElement.scrollWidth <= 390 && !document.getElementById("insp").open && document.getElementById("card").hidden)()' | tail -1)")" "phone: 390 px, no overflow, inspector folded, assistant quiet"
+ab click "input[value=pro]" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const r = document.getElementById("assistant").getBoundingClientRect(); return window.__fern.phase() === "step" && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && document.documentElement.scrollWidth <= 390; })()' | tail -1)")" "phone: the reading and its step arrive, inside the glass"
+ab click "#why" >/dev/null; ab wait 150 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const r = document.getElementById("assistant").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && document.documentElement.scrollWidth <= 390; })()' | tail -1)")" "phone: the open trail fits"
 ab screenshot "$SHOTS/phone.png" >/dev/null
 ab click "#insp summary" >/dev/null; ab wait 200 >/dev/null; ab scrollintoview "#insp-packet" >/dev/null
 A "$(TRUE "$(ev <<< '(() => document.getElementById("insp").open && document.documentElement.scrollWidth <= 390)()' | tail -1)")" "phone: the inspector opens under the product without overflow"
-ab screenshot "$SHOTS/phone-inspector.png" >/dev/null
 
-# 15. console
+# 14. console
 errs=$(ab errors)
 A "$([ -z "$errs" ] && echo 1 || echo 0)" "console: no page errors (${errs:-clean})"
 
