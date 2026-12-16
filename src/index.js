@@ -47,7 +47,7 @@ export function createImplicitPrompt(options = {}) {
      *  then counts as going back. Call it once after start(), and whenever your code switches views. */
     visit(label, context) { running?.visit(label, context); return api; },
     /** Forget everything and let go of the page. */
-    destroy() { api.stop(); page.destroy?.(); core.clear(); },
+    destroy() { api.stop(); page.destroy?.(); core.clear(false); },
     get collecting() { return !!running; },
   };
   if (start) api.start();

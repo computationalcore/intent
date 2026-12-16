@@ -287,3 +287,18 @@ test("packet.patterns[].evidence: a shape's support as public points, even when 
   assert.deepEqual(w.evidence.map((p) => [p.kind, p.label, p.context]), [["considered", "Starter", "Plan tier"], ["considered", "Team", "Plan tier"]]);
   assert.ok(!JSON.stringify(w).includes('"at"'), "no timing in the evidence");
 });
+
+test("clear(): the new story opens on the view the person is still on, so a return right after a reset still counts", () => {
+  const { core } = setup();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("navigated", { label: "Billing", context: "Account" });
+  core.clear();
+  assert.deepEqual(core.packet().points.map((p) => [p.kind, p.label, p.context]), [["navigated", "Billing", "Account"]], "they are still on Billing");
+  core.record("revisited", { label: "Billing", context: "Account" });
+  core.record("changed", { label: "Pro", detail: "chose Pro in Plan tier" });
+  core.record("revisited", { label: "Billing", context: "Account" });
+  assert.equal(core.patterns()[0].text, "went back to Billing 2 times", "the view after the reset counts as the first visit");
+  core.clear();
+  assert.deepEqual(core.packet().points.map((p) => p.label), ["Billing"]);
+});

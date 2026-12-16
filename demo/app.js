@@ -113,7 +113,7 @@ function showTab(name, focus = false) {
   }
   if (focus) $("#tab-" + name).focus();                     // keyboard focus follows a programmatic switch, to the tab itself
 }
-for (const b of $$("[role=tab]")) {
+for (const b of $$("#account-tabs [role=tab]")) {          // the product's tabs only: the inspector has its own
   b.addEventListener("click", () => showTab(b.dataset.tab));
   b.addEventListener("keydown", (e) => {
     const i = TABS.indexOf(b.dataset.tab), d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -266,7 +266,7 @@ function renderAssistant() {
   clearTimeout(gotIt);
   const bare = ui.phase === "step" && !ui.stepS;
   if (bare) gotIt = setTimeout(() => { if (ui.phase === "step" && !ui.stepS) quiet(); }, 3200);
-  $("#close-top").hidden = ui.phase === "quiet" || ui.phase === "reasons" || bare;
+  $("#close-top").hidden = ui.phase === "quiet" || bare;
   $("#assistant").hidden = ui.phase === "quiet";           // no box on the page while the assistant has nothing to say or ask
   say.hidden = !(ui.phase === "ask" || ui.phase === "clarify" || ui.phase === "alts" && ui.typing);
   $("#clarify-row").hidden = !(ui.phase === "step" && !!ui.stepS);
@@ -338,7 +338,10 @@ $("#alt-chips").addEventListener("click", (e) => {
 $("#type-it").addEventListener("click", () => { ui.typing = true; ui.phase = "alts"; renderAssistant(); $("#say-input").focus(); });   // the line, when they want it
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.phase === "ask" || ui.phase === "alts" || ui.phase === "clarify")) quiet(); });   // a question, a list of maybes or an open line can be left
 $("#ask-fern").addEventListener("click", () => clarify());
-$("#close-top").addEventListener("click", () => { if (isLive(ui.stepS)) ip.reject(ui.stepS); if (isLive(ui.readingS)) ip.reject(ui.readingS); quiet(); });
+$("#close-top").addEventListener("click", () => {   // one ×: with a step on the table it asks why, otherwise it just closes
+  if (ui.phase === "step" && isLive(ui.stepS)) { ui.phase = "reasons"; renderAssistant(); return; }
+  if (isLive(ui.stepS)) ip.reject(ui.stepS); if (isLive(ui.readingS)) ip.reject(ui.readingS); quiet();
+});
 $("#something-else").addEventListener("click", () => clarify());
 $("#say-cancel").addEventListener("click", () => quiet());
 $("#doit").addEventListener("click", () => {
@@ -351,7 +354,7 @@ $("#doit").addEventListener("click", () => {
 });
 const ACTS_safe = (a) => typeof a === "string" && Object.hasOwn(ACT, a);
 $("#why").addEventListener("click", () => setWhy($("#why").getAttribute("aria-expanded") !== "true"));
-$("#close").addEventListener("click", () => { ui.phase = "reasons"; renderAssistant(); });
+
 $("#reasons").addEventListener("click", (e) => {
   const b = e.target.closest("[data-reason]");
   if (!b) return;

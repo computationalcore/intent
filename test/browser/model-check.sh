@@ -6,7 +6,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipmodel)"
-PORT=8767; MPORT=8769; MODEL="${MODEL:-glm-5.3-flash}"
+PORT="${PORT:-8767}"; MPORT="${MPORT:-8769}"; MODEL="${MODEL:-glm-5.3-flash}"
 for p in $PORT $MPORT; do ss -ltn 2>/dev/null | grep -q ":$p " && { echo "port $p busy" >&2; exit 2; }; done
 SRV=$(exec python3 test/browser/serve.py "$PORT" >/dev/null 2>&1 & echo $!)
 MSRV=$(exec python3 scripts/model-proxy.py --port "$MPORT" >/dev/null 2>/tmp/model-proxy.log & echo $!)

@@ -76,8 +76,7 @@
   .spotlight { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 
   /* ---------- the assistant: quiet until the moment, then a guess you can confirm or correct ---------- */
-  .assist-wrap { position: sticky; bottom: 12px; z-index: 5; padding: 0 16px 16px; margin-top: -56px; pointer-events: none; }
-  .assistant { pointer-events: auto; width: min(440px, 100%); margin-left: auto; background: #fff; border: 1px solid #c7d4ff; border-radius: 10px; box-shadow: 0 8px 28px #1f2a4426; padding: 8px; font-size: 14px; }
+  .assistant { background: #f3f6ff; border-bottom: 1px solid #c7d4ff; padding: 6px 20px 8px; font-size: 14px; }   /* in the flow, under the tabs: it can cover nothing */
   .assistant[hidden] { display: none; }                   /* quiet means quiet: no box on the page until there is a reason */
   .assistant form { display: flex; gap: 6px; padding: 4px 8px 6px; }
   .assistant form[hidden] { display: none; }
@@ -97,7 +96,6 @@
   .assistant .mute { color: var(--mute); font-size: 13px; }
   .assistant .chip { border: 1px solid #c7d4ff; background: #f3f6ff; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
   .assistant .ask { margin: 8px 8px 6px; color: #2a3550; }
-  @media (max-width: 560px) { .assist-wrap { padding: 0 8px 8px; } .assistant { width: 100%; } }
   dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(440px, calc(100vw - 32px)); }
   dialog::backdrop { background: #0006; }
   dialog h2 { margin: 0 0 8px; font-size: 17px; }
@@ -144,12 +142,29 @@
     <!-- ======================= the product ======================= -->
     <div class="product" aria-label="Fern account">
       <div class="bar"><span class="logo" aria-hidden="true"></span><span class="name">Fern</span><span class="crumb">Account</span><span class="who">jb@fern.app</span><button class="btn" id="ask-fern" aria-controls="assistant">Ask Fern</button></div>
-      <div role="tablist" aria-label="Account">
+      <div role="tablist" aria-label="Account" id="account-tabs">
         <button role="tab" id="tab-plan" data-tab="plan" aria-selected="true" aria-controls="panel-plan">Plan</button>
         <button role="tab" id="tab-billing" data-tab="billing" aria-selected="false" aria-controls="panel-billing" tabindex="-1">Billing</button>
         <button role="tab" id="tab-security" data-tab="security" aria-selected="false" aria-controls="panel-security" tabindex="-1">Security</button>
         <button role="tab" id="tab-help" data-tab="help" aria-selected="false" aria-controls="panel-help" tabindex="-1">Help</button>
       </div>
+
+<section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore hidden>
+        <div id="card" hidden>
+          <button class="close" id="close-top" aria-label="Close">×</button>
+          <p class="reading" id="reading"></p>
+          <div class="yesno" id="yesno" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></div>
+          <div class="step" id="step" hidden>
+            <button class="btn primary" id="doit"></button><button class="why" id="why" aria-expanded="false" aria-controls="trail">How was this picked?</button>
+            <p class="trail" id="trail" hidden></p>
+          </div>
+          <div class="alts" id="alts" hidden><span class="mute">Rather:</span><span id="alt-chips"></span><button class="why" id="type-it">Type it</button></div>
+          <div class="reasons" id="reasons" hidden><span class="mute">Why not?</span><button class="btn" data-reason="not-now">Not now</button><button class="btn" data-reason="wrong">Wrong</button><button class="btn" data-reason="accidental">Wasn't on purpose</button></div>
+          <p class="ask" id="ask" hidden></p>
+          <div class="row clarify" id="clarify-row" hidden><button class="why" id="something-else">Something else…</button></div>
+          <form id="say" autocomplete="off" hidden><input id="say-input" type="text" placeholder="Tell Fern what you need…" aria-label="Tell Fern what you need"><button class="btn" type="submit">Send</button><button class="btn" type="button" id="say-cancel">Cancel</button></form>
+        </div>
+      </section>
 
       <div role="tabpanel" id="panel-plan" data-signal="Plan" aria-labelledby="tab-plan"><div class="pane">
         <section>
@@ -261,31 +276,13 @@
       </div></div>
 
 
-    <div class="assist-wrap">
-      <section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore hidden>
-        <div id="card" hidden>
-          <button class="close" id="close-top" aria-label="Close">×</button>
-          <p class="reading" id="reading"></p>
-          <div class="yesno" id="yesno" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></div>
-          <div class="step" id="step" hidden>
-            <button class="btn primary" id="doit"></button><button class="why" id="why" aria-expanded="false" aria-controls="trail">How was this picked?</button><button class="close" id="close" aria-label="Dismiss">×</button>
-            <p class="trail" id="trail" hidden></p>
-          </div>
-          <div class="alts" id="alts" hidden><span class="mute">Rather:</span><span id="alt-chips"></span><button class="why" id="type-it">Type it</button></div>
-          <div class="reasons" id="reasons" hidden><span class="mute">Why not?</span><button class="btn" data-reason="not-now">Not now</button><button class="btn" data-reason="wrong">Wrong</button><button class="btn" data-reason="accidental">Wasn't on purpose</button></div>
-          <p class="ask" id="ask" hidden></p>
-          <div class="row clarify" id="clarify-row" hidden><button class="why" id="something-else">Something else…</button></div>
-          <form id="say" autocomplete="off" hidden><input id="say-input" type="text" placeholder="Tell Fern what you need…" aria-label="Tell Fern what you need"><button class="btn" type="submit">Send</button><button class="btn" type="button" id="say-cancel">Cancel</button></form>
-        </div>
-      </section>
-    </div>
     </div>
 
 
     <!-- ======================= developer inspector ======================= -->
     <details class="inspector" id="insp" data-signal-ignore>
       <summary>Developer inspector</summary>
-      <div class="itabs" role="tablist" aria-label="Inspector">
+      <div class="itabs" role="tablist" aria-label="Inspector" id="inspector-tabs">
         <button role="tab" aria-selected="true" data-itab="decision">Decision</button>
         <button role="tab" aria-selected="false" data-itab="sees">What the library sees</button>
       </div>

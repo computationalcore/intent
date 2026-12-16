@@ -169,6 +169,7 @@ export function createCore(options = {}) {
   let seq = 0;
   const cueCount = Object.fromEntries(CUES.map((c) => [c, 0]));   // how often each cue fired: a classifier feature, never shown
   let route = null;
+  let lastView = null;                                    // the view the person is on: a reset starts the story here again
   let platform = "unknown";
   let visible = true;
   let autopilot = false;
@@ -212,6 +213,7 @@ export function createCore(options = {}) {
     const t = now();
     const hit = pts.find((p) => p.kind === kind && p.label === label &&
       (p.context || "") === (context || "") && (p.detail || "") === (detail || ""));
+    if (kind === "navigated" || kind === "revisited") lastView = { label, context };
     if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, at: t }); return pub(hit); }
     const p = { id: "p" + (++seq), kind, label, context, detail, at: t, count: 1 };
     pts.push(p);
@@ -514,14 +516,17 @@ export function createCore(options = {}) {
     return phrase("explainLead") + listJoin(texts, phrase("and")) + ".";
   }
 
-  /** Forget everything recorded in this tab. Platform detection stays. */
-  function clear() {
+  /** Forget everything recorded in this tab. Platform detection stays, and so does the view the
+   *  person is on (the story reopens there) unless `keepView` is false (destroy). */
+  function clear(keepView = true) {
     pts = []; cues = []; resolved = []; suggestions.clear(); snapshots.clear(); order.length = 0;
     shapes.clear();
+    const here = lastView;
     for (const k of Object.keys(counts)) counts[k] = 0;
     for (const k of Object.keys(cueCount)) cueCount[k] = 0;
     lastPointer = null;
     autopilot = false;
+    if (here && keepView) record("navigated", here);      // still on that view: the new story opens there
     emit("clear");
   }
 

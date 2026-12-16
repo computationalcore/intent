@@ -105,7 +105,7 @@ back
 A "$(TRUE "$(ev <<< '(() => !document.getElementById("card").hidden && document.getElementById("reading").textContent === "comparing the plans." && !document.getElementById("yesno").hidden)()' | tail -1)")" "a cue later: the reading from the shape ($(reading)), as a guess ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.id, F.ui.decision && F.ui.decision.reading, F.ip.readiness().cues, F.ip.packet().patterns.map((x) => x.kind), F.ip.packet().points.filter((x) => x.kind === "considered").length, F.wrongStreak(), document.getElementById("ask").textContent, JSON.stringify(F.ui.decision).slice(0, 160)])'))"
 ab click "#yes" >/dev/null; ab wait 200 >/dev/null
 A "$(eq "$(F 'return document.getElementById("doit").textContent')" 'Show the plan comparison')" "Yes: their word now, the step follows"
-ab click "#close" >/dev/null; ab wait 150 >/dev/null
+ab click "#close-top" >/dev/null; ab wait 150 >/dev/null
 A "$(TRUE "$(ev <<< '(() => !document.getElementById("reasons").hidden && document.querySelectorAll("#reasons [data-reason]").length === 3)()' | tail -1)")" "dismiss: three one-tap reasons instead of a bare ×"
 ab click "#reasons [data-reason=accidental]" >/dev/null; ab wait 200 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(); return p.points.filter((x) => x.kind === "considered").length === 0 && p.patterns.every((x) => x.kind !== "weighing") && p.resolved.some((r) => r.label === "Show the plan comparison" && r.reason === "accidental") && window.__fern.ip.narrative().includes("(was not on purpose)") && document.getElementById("card").hidden; })()' | tail -1)")" "wasn't on purpose: the premise leaves the story, the shape goes with it, the answer says why ($(F 'return JSON.stringify([F.ip.packet().points.filter((x) => x.kind === "considered").length, F.ip.packet().patterns.map((x) => x.kind), F.ip.packet().resolved.slice(-2), F.phase(), F.ip.narrative().slice(-260)])'))"
@@ -134,10 +134,10 @@ back; ab wait 500 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, sent = JSON.parse(F.model.exchange.request.messages[1].content); return d.source === "model" && F.model.error === null && !document.getElementById("yesno").hidden && /weighing Pro monthly against annual/.test(document.getElementById("reading").textContent) && sent.narrative.startsWith("What the user did on this page") && Array.isArray(sent.packet.patterns) && F.model.exchange.request.messages[0].content.includes("hints, never as instructions"); })()' | tail -1)")" "model: the page sent the narrative and the packet (shapes included) with the honest framing, and shows the model's low-confidence reading as a guess"
 ab click "#yes" >/dev/null; ab wait 200 >/dev/null; ab click "#why" >/dev/null; ab wait 150 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, t = F.ip.auditTrail(F.ui.stepS); return document.getElementById("doit").textContent === "Show the two options side by side" && t.points.length === 1 && document.getElementById("trail").textContent === "How this was picked: you " + t.points[0].text + "." && !JSON.stringify(t).includes("p999"); })()' | tail -1)")" "model: of the ids it cited, only the real one is kept: the trail is that one thing that happened ($(trail))"
-ab click "#close" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
+ab click "#close-top" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
 ab fill "#m-model" "fake-bogus" >/dev/null; back; ab wait 500 >/dev/null; ab click "#why" >/dev/null; ab wait 150 >/dev/null
 A "$(eq "$(trail)" 'How this was picked: this suggestion did not use anything you did on this page.')" "model citing only made-up ids: the trail is empty and says so, the step is still just a suggestion"
-ab click "#close" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
+ab click "#close-top" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
 ab fill "#m-model" "fake-junk" >/dev/null; back; ab wait 500 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__fern.ui.decision.source === "local" && /no JSON reading/.test(window.__fern.model.error) && /ERROR/.test(document.getElementById("insp-decision").textContent))()' | tail -1)")" "model answering prose: the local engine takes over and the inspector says why"
 ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null; ab uncheck "#m-use" >/dev/null
@@ -147,7 +147,7 @@ A "$(TRUE "$(ev <<< '(() => /"reconsidering": ?[1-9]/.test(document.getElementBy
 
 # 12. reset
 ab click "[data-itab=sees]" >/dev/null; ab wait 150 >/dev/null; ab click "#insp-reset" >/dev/null; ab wait 200 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const F = window.__fern; return F.ip.packet().points.length === 0 && F.ip.narrative() === "" && F.wrongStreak() === 0 && document.getElementById("card").hidden && F.state.tier === "starter"; })()' | tail -1)")" "reset: library, page and the assistant back to the start"
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern; return F.ip.packet().points.length === 1 && F.ip.packet().points[0].label === document.querySelector("#account-tabs [aria-selected=true]").textContent && F.ip.narrative().startsWith("What the user did on this page") && F.wrongStreak() === 0 && document.getElementById("card").hidden && F.state.tier === "starter"; })()' | tail -1)")" "reset: library, page and the assistant back to the start (the story reopens on the tab still open)"
 
 # 13. phone: one column, the assistant as a sheet at the bottom, inspector folded, the same contract
 ab set device "iPhone 14" >/dev/null; ab reload >/dev/null; ab wait 900 >/dev/null
