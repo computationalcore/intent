@@ -87,9 +87,8 @@ ab click "#tab-help" >/dev/null; ab wait 350 >/dev/null; ab click "#tab-billing"
 A "$(eq "$(reading)" 'looking into two-factor recovery.')" "second guess from what was read ($(reading))"
 ab click "#no" >/dev/null; ab wait 200 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__fern.wrongStreak() === 2 && window.__fern.phase() === "ask" && document.getElementById("ask").textContent === "Not reading this right. What do you need?" && document.activeElement.id === "say-input")()' | tail -1)")" "two wrong guesses: it stops guessing, says so, and puts the cursor in the line where they can just say it"
-ab press Escape >/dev/null; ab wait 150 >/dev/null
 
-# 7. their own words outrank everything observed, and become the trail
+# 7. their own words outrank everything observed, and become the trail (typed right there, under the question)
 ab fill "#say-input" "I want to export my notes" >/dev/null; ab press Enter >/dev/null; ab wait 300 >/dev/null
 A "$(eq "$(F 'return JSON.stringify([F.phase(), document.getElementById("reading").textContent, document.getElementById("reading").classList.contains("stated"), document.getElementById("doit").textContent, F.wrongStreak()])')" '["step","you said “I want to export my notes”.",true,"Export your notes before the plan ends",0]')" "say it in a line: no guess prefix, the words are the reading, the matching step follows, the streak resets"
 A "$(eq "$(F 'return JSON.stringify([F.ui.decision.step.label, F.ui.decision.step.act, document.getElementById("doit").textContent])')" '["Export your notes before the plan ends","export","Export your notes before the plan ends"]')" "their words pick the step (export)"
@@ -101,7 +100,7 @@ A "$(TRUE "$(ev <<< '(() => (window.__downloads || []).some((d) => d[0] === "fer
 # 8. weighing options (desktop hover rests) is a shape; a dismissal can say "wasn't on purpose"
 ab click "#tab-plan" >/dev/null; ab wait 350 >/dev/null          # nothing to offer by now: the earlier readings were all answered
 ab hover "input[value=starter]" >/dev/null; ab wait 1700 >/dev/null; ab hover "input[value=team]" >/dev/null; ab wait 1700 >/dev/null
-A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(); return p.points.filter((x) => x.kind === "considered").length === 2 && p.patterns.some((x) => x.kind === "weighing"); })()' | tail -1)")" "hover rests: looked at Starter and Team without choosing ($(F 'return JSON.stringify([F.ip.packet().points.filter((x) => x.kind === "considered").map((x) => x.label), F.ip.packet().patterns.map((x) => x.kind)])'))"
+A "$(TRUE "$(ev <<< '(() => { const p = window.__fern.ip.packet(), w = p.patterns.find((x) => x.kind === "weighing"); return !!w && w.evidence.map((x) => x.label).join() === "Starter,Team"; })()' | tail -1)")" "hover rests: looked at Starter and Team without choosing (the shape carries its evidence, light as it is) ($(F 'return JSON.stringify([(F.ip.packet().patterns.find((x) => x.kind === "weighing") || {evidence: []}).evidence.map((x) => x.label), F.ip.packet().patterns.map((x) => x.kind)])'))"
 back
 A "$(TRUE "$(ev <<< '(() => !document.getElementById("card").hidden && document.getElementById("reading").textContent === "comparing the plans." && !document.getElementById("yesno").hidden)()' | tail -1)")" "a cue later: the reading from the shape ($(reading)), as a guess ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.id, F.ui.decision && F.ui.decision.reading, F.ip.readiness().cues, F.ip.packet().patterns.map((x) => x.kind), F.ip.packet().points.filter((x) => x.kind === "considered").length, F.wrongStreak(), document.getElementById("ask").textContent, JSON.stringify(F.ui.decision).slice(0, 160)])'))"
 ab click "#yes" >/dev/null; ab wait 200 >/dev/null

@@ -171,7 +171,7 @@ test("reading: a section in view long enough is read; leaving and returning is a
   page.advance(4000);
   page.show(refunds, true);
   page.advance(1500);
-  assert.deepEqual(points(core).at(-1), ["revisited", "Refunds", "FAQ", null]);
+  assert.deepEqual(points(core).at(-1), ["reread", "Refunds", "FAQ", null], "a section read again is its own fact, not a view revisited");
   assert.deepEqual(cues(core), ["revisit"]);
 });
 
@@ -421,4 +421,19 @@ test("counters: keys in a password, payment or opted-out field are not counted (
   page.key(field, "a");
   assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 1, delete: 0, total: 1, last: null }, "only the field that may be read");
   assert.equal(core.packet().points.length, 1, "and no point beyond the arrival");
+});
+
+test("hover: a pointer resting on what it just clicked is not a hover rest", () => {
+  const { page, core } = setup({ pointer: true });
+  const btn = el(), other = el();
+  page.actions.set(btn, { label: "Ask Fern", nav: null, context: null });
+  page.hovers.set(btn, { label: "Ask Fern", context: null });
+  page.hovers.set(other, { label: "Team", context: "Plan tier" });
+  page.click(btn);
+  page.fire("pointermove", { target: btn, pointerType: "mouse", hover: true });
+  page.advance(1500);
+  assert.ok(!points(core).some((p) => p[0] === "considered"), "resting on the button just clicked: nothing");
+  page.fire("pointermove", { target: other, pointerType: "mouse", hover: true });
+  page.advance(1500);
+  assert.deepEqual(points(core).filter((p) => p[0] === "considered").map((p) => p[1]), ["Team"], "resting on something else still counts");
 });

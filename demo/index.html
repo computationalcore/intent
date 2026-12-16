@@ -80,7 +80,10 @@
   /* ---------- the assistant: quiet until the moment, then a guess you can confirm or correct ---------- */
   .assist-wrap { position: sticky; bottom: 12px; z-index: 5; padding: 0 16px 16px; margin-top: -56px; pointer-events: none; }
   .assistant { pointer-events: auto; width: min(440px, 100%); margin-left: auto; background: #fff; border: 1px solid #c7d4ff; border-radius: 10px; box-shadow: 0 8px 28px #1f2a4426; padding: 8px; font-size: 14px; }
-  .assistant form { display: flex; gap: 6px; }
+  .assistant[hidden] { display: none; }                   /* quiet means quiet: no box on the page until there is a reason */
+  .assistant form { display: flex; gap: 6px; padding: 4px 8px 6px; }
+  .assistant form[hidden] { display: none; }
+  .product .bar #ask-fern { margin-left: 8px; }
   .assistant input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   #card[hidden], #card [hidden] { display: none; }
   .assistant .reading { margin: 8px 8px 4px; font-weight: 600; line-height: 1.35; }
@@ -139,7 +142,7 @@
   <div class="cols">
     <!-- ======================= the product ======================= -->
     <div class="product" aria-label="Fern account">
-      <div class="bar"><span class="logo" aria-hidden="true"></span><span class="name">Fern</span><span class="crumb">Account</span><span class="who">jb@fern.app</span></div>
+      <div class="bar"><span class="logo" aria-hidden="true"></span><span class="name">Fern</span><span class="crumb">Account</span><span class="who">jb@fern.app</span><button class="btn" id="ask-fern" aria-controls="assistant">Ask Fern</button></div>
       <div role="tablist" aria-label="Account">
         <button role="tab" id="tab-plan" data-tab="plan" aria-selected="true" aria-controls="panel-plan">Plan</button>
         <button role="tab" id="tab-billing" data-tab="billing" aria-selected="false" aria-controls="panel-billing" tabindex="-1">Billing</button>
@@ -258,8 +261,7 @@
 
 
     <div class="assist-wrap">
-      <section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore>
-        <form id="say" autocomplete="off"><input id="say-input" type="text" placeholder="Tell Fern what you need…" aria-label="Tell Fern what you need"><button class="btn" type="submit">Say</button></form>
+      <section class="assistant" id="assistant" aria-label="Fern assistant" data-signal-ignore hidden>
         <div id="card" hidden>
           <p class="reading" id="reading"></p>
           <div class="yesno" id="yesno" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></div>
@@ -270,6 +272,8 @@
           <div class="alts" id="alts" hidden><span class="mute">Rather:</span><span id="alt-chips"></span><button class="why" id="type-it">Type it</button></div>
           <div class="reasons" id="reasons" hidden><span class="mute">Why not?</span><button class="btn" data-reason="not-now">Not now</button><button class="btn" data-reason="wrong">Wrong</button><button class="btn" data-reason="accidental">Wasn't on purpose</button></div>
           <p class="ask" id="ask" hidden></p>
+          <div class="row clarify" id="clarify-row" hidden><button class="why" id="something-else">Something else…</button></div>
+          <form id="say" autocomplete="off" hidden><input id="say-input" type="text" placeholder="Tell Fern what you need…" aria-label="Tell Fern what you need"><button class="btn" type="submit">Send</button><button class="btn" type="button" id="say-cancel">Cancel</button></form>
         </div>
       </section>
     </div>

@@ -149,7 +149,7 @@ export function createCollectors(core, page, options = {}) {
   }
 
   /* ---- pointer: rest on a nameable target (desktop only) ---- */
-  let rest = null, lastMove = -Infinity;
+  let rest = null, lastMove = -Infinity, clicked = null;
   const looked = new Set();
 
   offs.push(page.onRoute(onRoute));                                // routes also drive rescan() and abandon()
@@ -160,6 +160,7 @@ export function createCollectors(core, page, options = {}) {
       notePointer(e);
       const a = page.actionTarget(e.target);
       if (!a) return;
+      clicked = { key: a.label + "\u0000" + (a.context || ""), at: now() };   // a pointer resting on what it just clicked is not weighing it
       if (a.nav) return o.navigation ? visit(a.label, a.context) : undefined;
       if (a.control) return;                // its change event reports the value
       if (a.link) {                         // "opened Faq" beats "clicked FAQ" when the page actually changed
@@ -229,6 +230,7 @@ export function createCollectors(core, page, options = {}) {
       lastMove = t;
       const h = e.target && !page.isIgnored(e.target) ? page.hoverTarget(e.target) : null;
       if (!h) { rest = null; return; }
+      if (page.actionTarget(e.target)?.nav) { rest = null; return; }   // a pointer resting on a tab it just clicked is not weighing anything
       const key = h.label + "\u0000" + (h.context || "");
       if (!rest || rest.key !== key) rest = { key, label: h.label, context: h.context, since: t, done: false };
     }));
@@ -261,7 +263,7 @@ export function createCollectors(core, page, options = {}) {
         st.visMs += dt;
         if (!st.read && st.visMs >= o.readMs) {
           st.read = true;
-          core.record(st.again ? "revisited" : "read", { label: st.label, context: st.context });
+          core.record(st.again ? "reread" : "read", { label: st.label, context: st.context });
           if (st.again) core.addCue("revisit");
           st.again = false;
         }
@@ -282,6 +284,7 @@ export function createCollectors(core, page, options = {}) {
     }
     if (o.pointer && rest && !rest.done && t - rest.since >= o.dwellMs) {
       rest.done = true;
+      if (clicked && clicked.key === rest.key && t - clicked.at < 2000) return;
       if (!looked.has(rest.key)) { looked.add(rest.key); core.record("considered", { label: rest.label, context: rest.context }); }
     }
   }

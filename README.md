@@ -91,6 +91,9 @@ python3 -m http.server 8000     # from the repository root
 npm run e2e:demo                # 32 checks, desktop + phone, including a fake model endpoint
 ```
 
+To see a real model in the loop without a key ever reaching the page: `bash demo/try.sh`
+(a local proxy holds the key and the page is armed through the URL).
+
 Details: [demo/README.md](demo/README.md).
 
 ## What it reads, and what it never reads

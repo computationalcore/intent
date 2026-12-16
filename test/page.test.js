@@ -387,3 +387,21 @@ test("sectionsOf: a section inside an ignored subtree is never watched", () => {
   const list = sectionsOf({ querySelectorAll: (sel) => root.querySelectorAll(sel) }).map((x) => x.label);
   assert.deepEqual(list, ["Payment method"], "the assistant's own card is not something the person read");
 });
+
+test("a named block that holds sections is a container: clicks inside land on nothing, sections keep their context", () => {
+  const panel = h("div", { "data-signal": "Billing", role: "tabpanel" },
+    h("section", {}, h("h3", {}, text("Renewal")), h("label", {}, h("input", { type: "checkbox", id: "renew" }), text("Auto-renew"))),
+    h("form", { "aria-label": "Support" }, h("textarea", {})),
+    h("div", { class: "row" }, h("button", {}, text("Download all invoices"))));
+  const box = panel.childNodes[0].childNodes[1].childNodes[0];       // the checkbox
+  assert.equal(sectionOf(box, { getElementById: () => null }), "Renewal", "inside a section the section is the context");
+  assert.equal(sectionOf(panel.childNodes[1].childNodes[0], { getElementById: () => null }), "Billing", "outside any section, the named container is");
+  assert.equal(actionTarget(panel.childNodes[1].childNodes[0], null), null, "typing in a form inside the panel is not 'clicking Billing'");
+  assert.equal(actionTarget(panel.childNodes[2].childNodes[0], null).label, "Download all invoices");
+  const inner = panel.childNodes[2].childNodes[0];
+  assert.equal(labelOf(inner), "Download all invoices", "a real control inside still has its own name");
+  const card = h("div", { "data-signal": "Annual plan" }, h("h3", {}, text("Annual plan")), h("span", {}, text("per month")), h("button", { "aria-label": "Choose annual plan" }, text("ok")));
+  assert.equal(actionTarget(card.childNodes[1], null).label, "Annual plan", "a card without sections is still a thing to click");
+  const bare = h("div", { "data-signal": "Billing" }, h("span", {}, text("x")));
+  assert.equal(actionTarget(bare.childNodes[0], null).label, "Billing", "and so is a named block with nothing structural inside");
+});

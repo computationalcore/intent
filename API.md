@@ -46,7 +46,8 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | kind | clause | recorded when |
 |---|---|---|
 | `navigated` | opened Pricing | the route or in-page view changed (tabs, `data-signal-nav`, anchors) |
-| `revisited` | went back to FAQ | a view seen before, or a section left and read again |
+| `revisited` | went back to FAQ | a view (route, tab, in-page view) seen before |
+| `reread` | read Refunds again | a section left and read again (weak: weight 1, told in the story only through its shape) |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
 | `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, date, file; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
@@ -69,16 +70,20 @@ words, and they never read content or show timing:
 
 | pattern | text | when |
 |---|---|---|
-| `reconsidering` | went back to Plan after changing something there · went back to Plan 2 times | a view returned to twice, or once after changing something in it |
-| `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice |
+| `reconsidering` | went back to Plan after changing something there · went back to Plan 3 times | a view returned to once after changing something in it, or three times anyway |
+| `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice, and at least nine visits among them |
 | `dead-end` | opened Security but left right away | a view opened for the first time and left within `quickMs` (1.5 s) without doing anything there |
-| `rereading` | read Refunds more than once | a section read again on the same stay in its view, or twice anyway (coming back to a tab re-reads its section; that alone is not re-reading) |
+| `rereading` | read Refunds more than once | a `reread` on the same stay in its view, or two anyway (coming back to a tab re-reads its section; that alone is not re-reading) |
 | `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing | two or more hover rests on options of one named group (desktop) |
 | `drafts` | erased 2 drafts in Question | a draft erased more than once in the same field |
 
 Every pattern lists its `support`: the point ids it rests on. The packet marks each point
 with the patterns that cite it, so a model or a rule can rank by shape. The landing view is
-never a dead end; a view left in no time at all is the page switching, not the person.
+never a dead end; a view left in no time at all is the page switching, not the person. The
+story (`narrative()`) tells the three strongest shapes, never a re-read as a bare point, and
+keeps the framing and the answers whatever the budget. A named block that holds sections
+(`data-signal` on a panel) is a container: it gives them their context and is not a thing to
+ click. A pointer resting on a tab it just clicked is not weighing anything.
 
 In `explain()`, a run of the same kind is listed once: *"you looked at Venice and
 Florence, pinned Rome"*. The list wording is `phrases["group:<kind>"]`, or derived from

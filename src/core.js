@@ -25,6 +25,7 @@ export const KIND_DEFS = Object.freeze({
   navigated: { weight: 3, context: true, group: "opened {list}" },
   revisited: { weight: 3, context: true, group: "went back to {list}" },
   read: { weight: 3, context: true, group: "read {list}" },
+  reread: { weight: 1, context: true, group: "read {list} again" },      // a section read again: weak by nature, told by its shape
   clicked: { weight: 2, context: true, group: "clicked {list}" },
   changed: { weight: 4, context: false },
   filled: { weight: 2, context: true, group: "filled in {list}" },
@@ -51,6 +52,7 @@ export const PHRASES = Object.freeze({
   navigated: "opened {label}",
   revisited: "went back to {label}",
   read: "read {label}",
+  reread: "read {label} again",
   clicked: "clicked {label}",
   changed: "{detail}",
   filled: "filled in {label}",
@@ -148,6 +150,8 @@ export function createCore(options = {}) {
   };
   const now = o.now;
   const weightOf = (kind) => defs[kind]?.weight ?? 1;
+  // a section read again because its view was left and returned to is the weakest fact there is
+  const sectionReread = (p) => p.kind === "reread";
   const rankOf = (p) => [weightOf(p.kind), p.count > 1 ? 1 : 0, p.at];
   const lower = (a, b) => {
     const ra = rankOf(a), rb = rankOf(b);
@@ -259,13 +263,14 @@ export function createCore(options = {}) {
     if (missing.length) {
       const keep = new Set(list.map((p) => p.id));
       for (const m of missing) {
-        while (list.length >= o.maxPoints) {
+        const mw = weightOf(m.kind);
+        while (list.length >= o.maxPoints) {                 // it may displace only light, uncited facts (never a change, a reading, a navigation)
           let worst = -1;
-          for (let i = 0; i < list.length; i++) if (!supported.has(list[i].id) && (worst < 0 || lower(list[i], list[worst]))) worst = i;
+          for (let i = 0; i < list.length; i++) if (!supported.has(list[i].id) && weightOf(list[i].kind) <= Math.max(mw, 2) && (worst < 0 || lower(list[i], list[worst]))) worst = i;
           if (worst < 0) break;
           list.splice(worst, 1);
         }
-        if (!keep.has(m.id)) list.push({ id: m.id, kind: m.kind, label: m.label, context: m.context || undefined, detail: m.detail || undefined, at: m.at, count: 1 });
+        if (list.length < o.maxPoints && !keep.has(m.id)) list.push({ id: m.id, kind: m.kind, label: m.label, context: m.context || undefined, detail: m.detail || undefined, at: m.at, count: 1 });
       }
       list.sort((a, b) => a.at - b.at);
     }
@@ -274,7 +279,10 @@ export function createCore(options = {}) {
       platform,
       route,
       points: list.map((p) => { const out = pub(p); const k = pats.filter((x) => x.support.includes(p.id)).map((x) => x.kind); if (k.length) out.patterns = k; return out; }),
-      patterns: pats.map(({ kind, label, context, text, support }) => ({ kind, ...(label ? { label } : {}), ...(context ? { context } : {}), text, support })),
+      patterns: pats.map(({ kind, label, context, text, support }) => ({           // evidence: the support as public points, also when the cap keeps them out of points[]
+        kind, ...(label ? { label } : {}), ...(context ? { context } : {}), text, support,
+        evidence: support.map((id) => { const p = list.find((q) => q.id === id) || shapes.last(id); return p ? { id, kind: p.kind, label: p.label, ...(p.context ? { context: p.context } : {}), ...(p.detail ? { detail: p.detail } : {}) } : null; }).filter(Boolean),
+      })),
       resolved: resolved.map((r) => {
         const out = { outcome: r.outcome, label: r.label };
         if (r.reason && r.reason !== "escape") out.reason = r.reason;
@@ -321,29 +329,37 @@ export function createCore(options = {}) {
   /** The story in words, for a model: the points, the shapes they make, the answers already given.
    *  Under `budget` the least telling items go first (points by weight, then shapes by strength). */
   const narrativeOf = (pkt, maxChars = Infinity) => {
-    // one list, cheapest to drop first when over budget: light points, then shapes by strength, then heavy points, then answers
-    const items = (pkt.points || []).map((p) => ({ w: weightOf(p.kind) + (p.count > 1 ? 1 : 0), n: 1, text: clause(p) }))
-      .concat((pkt.patterns || []).map((x) => ({ w: 4, n: x.support.length, text: x.text, shape: true })))
-      .concat((pkt.resolved || []).map((r) => ({ w: 5, n: 1, text: "They " + resolvedClause(r) + ".", sentence: true })));
-    if (!items.length) return "";
+    const pts = pkt.points || [], pats = (pkt.patterns || []).slice(0, 3);   // the three strongest shapes are the story
+    const answers = (pkt.resolved || []).slice(-3);
+    if (!pts.length && !pats.length && !answers.length) return "";
     const plat = pkt.platform ?? platform;
     const where = [plat && plat !== "unknown" ? plat : null, pkt.route ?? route].filter(Boolean).join(", ");
     const head = phrase("lead") + (where ? " (" + where + ")" : "") + ": ";
     const tail = phrase("tail");
-    const join = () => {
-      const list = items.filter((i) => !i.shape && !i.sentence), shapes = items.filter((i) => i.shape), sentences = items.filter((i) => i.sentence);
+    // what stays whatever the budget: the framing, and the answers already given
+    const answerText = answers.map((r) => "They " + resolvedClause(r) + ".").join(" ");
+    const fixed = tail.length + (answerText ? 1 + answerText.length : 0);
+    // candidates, most telling first; a section re-read earns its place only when a shape rests on it
+    // the packet's order is chronological; its index is the clock here (public points carry no time)
+    const telling = (p, idx) => [0, weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];
+    const pointItems = pts.map((p, idx) => ({ p, text: clause(p), w: telling(p, idx) })).filter((i) => i.w[0] >= 0 && !sectionReread(i.p, pts));   // a re-read is told by its shape, never as a bare point
+    const shapeItems = pats.map((x) => ({ x, text: x.text, w: x.support.length })).sort((a, b) => b.w - a.w);
+    const used = new Set();
+    const render = () => {
+      const list = pointItems.filter((i) => used.has(i)).sort((a, b) => a.w[2] - b.w[2]);
+      const shapes = shapeItems.filter((i) => used.has(i)).sort((a, b) => b.w - a.w);
       const parts = [];
       if (list.length) parts.push(head + list.map((i) => i.text).join("; ") + ".");
       if (shapes.length) parts.push(phrase("patternsLead") + " " + shapes.map((i) => i.text).join("; ") + ".");
-      if (sentences.length) parts.push(sentences.map((i) => i.text).join(" "));
+      if (answerText) parts.push(answerText);
       return parts.join(" ") + tail;
     };
-    while (items.length > 1 && join().length > maxChars) {
-      let worst = 0;
-      for (let i = 1; i < items.length; i++) if (items[i].w < items[worst].w || (items[i].w === items[worst].w && items[i].n > items[worst].n)) worst = i;
-      items.splice(worst, 1);
-    }
-    const out = join();
+    // fill the budget from the most telling down: shapes and points interleave by worth
+    const queue = pointItems.map((i) => ({ i, worth: i.w[1] })).concat(shapeItems.map((i) => ({ i, worth: 3 + i.w / 2 }))).sort((a, b) => b.worth - a.worth);
+    used.clear();
+    for (const { i } of queue) { used.add(i); if (render().length > maxChars) used.delete(i); }
+    if (!used.size && queue.length) used.add(queue[0].i);                 // one thing, clipped, rather than nothing
+    const out = render();
     return out.length > maxChars ? clip(out, maxChars) : out;
   };
   const narrative = (maxChars = Infinity) => narrativeOf(packet(), maxChars);

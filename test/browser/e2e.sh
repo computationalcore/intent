@@ -131,7 +131,7 @@ A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="considered" && x[
 ab scrollintoview "#renew" >/dev/null; ab wait 200 >/dev/null
 ab hover "#renew" >/dev/null; ab wait 1700 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="considered" && x[1]==="Auto-renew"))()' | tail -1)")" "hover: resting on another named control records its own point"
-A "$(TRUE "$(ev <<< '(() => { const p = ip.packet(); return p.points.length === 12 && p.patterns.some((x) => x.kind === "weighing") && p.points.filter((x) => x.kind === "considered").length === 2 && p.points.filter((x) => x.kind === "considered").every((x) => x.patterns && x.patterns.includes("weighing")); })()' | tail -1)")" "cap: hover rests alone are the first to go; two of them are a shape, and what a shape rests on stays"
+A "$(TRUE "$(ev <<< '(() => { const p = ip.packet(), c = p.points.filter((x) => x.kind === "considered"); return p.points.length === 12 && p.patterns.some((x) => x.kind === "weighing") && c.length <= 2 && c.every((x) => x.patterns && x.patterns.includes("weighing")); })()' | tail -1)")" "cap: hover rests alone are the first to go; two of them are a shape, told with its support; back in the packet only where a light fact made room"
 
 # 10. proposal + audit trail + Esc (a real key press)
 r=$(ev <<'JS'

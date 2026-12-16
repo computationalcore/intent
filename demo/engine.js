@@ -67,7 +67,8 @@ export function localDecide(pkt, product) {
   if (renewOff && !product.autoRenew()) add("export", "ending the subscription", { label: STEPS.export.label, act: "export" }, [renewOff.id], true);
   const weighing = pat("weighing");
   const tiers = new Set(product.tiers());
-  if (weighing && weighing.support.every((id) => pts.some((p) => p.id === id && tiers.has(p.label)))) add("plans", "comparing the plans", { label: STEPS.plans.label, act: "plans" }, weighing.support);
+  const evidence = (x) => x.evidence || x.support.map((id) => pts.find((p) => p.id === id)).filter(Boolean);
+  if (weighing && evidence(weighing).length && evidence(weighing).every((p) => tiers.has(p.label))) add("plans", "comparing the plans", { label: STEPS.plans.label, act: "plans" }, weighing.support);
 
   for (const r of pats.filter((x) => x.kind === "rereading" && !["Refunds", "Two-factor recovery"].includes(x.label))) add("reread:" + r.label, `re-reading ${r.label}`, null, r.support);   // last: a reading with no step
   const primary = list[0] || null;

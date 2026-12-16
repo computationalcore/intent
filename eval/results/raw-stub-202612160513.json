@@ -1,0 +1,708 @@
+{
+ "meta": {
+  "library": "0.2.2",
+  "model": "stub",
+  "host": null,
+  "stub": true,
+  "tasks": 20,
+  "repeat": 1,
+  "arms": [
+   "typed",
+   "packet"
+  ],
+  "samples": 40,
+  "errors": 0,
+  "seconds": 0,
+  "at": "2026-12-16T05:13:37.820Z"
+ },
+ "samples": [
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 33,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 978,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 891,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 16,
+   "raw": "{\"reading\":\"you said “help”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “help”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 964,
+   "raw": "{\"reading\":\"you said “help”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “help”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 24,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 884,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 43,
+   "raw": "{\"reading\":\"you said “can you help me with this form?”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “can you help me with this form?”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 819,
+   "raw": "{\"reading\":\"you said “can you help me with this form?”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “can you help me with this form?”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 817,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 37,
+   "raw": "{\"reading\":\"you said “I want to export my notes”\",\"confidence\":\"high\",\"step\":{\"label\":\"Export your notes before the plan ends\",\"act\":\"export\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “I want to export my notes”",
+    "confidence": "high",
+    "step": {
+     "label": "Export your notes before the plan ends",
+     "act": "export",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 893,
+   "raw": "{\"reading\":\"you said “I want to export my notes”\",\"confidence\":\"high\",\"step\":{\"label\":\"Export your notes before the plan ends\",\"act\":\"export\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “I want to export my notes”",
+    "confidence": "high",
+    "step": {
+     "label": "Export your notes before the plan ends",
+     "act": "export",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\":\"you said “show me my invoices”\",\"confidence\":\"high\",\"step\":{\"label\":\"Download all your invoices\",\"act\":\"invoices\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “show me my invoices”",
+    "confidence": "high",
+    "step": {
+     "label": "Download all your invoices",
+     "act": "invoices",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 908,
+   "raw": "{\"reading\":\"you said “show me my invoices”\",\"confidence\":\"high\",\"step\":{\"label\":\"Download all your invoices\",\"act\":\"invoices\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “show me my invoices”",
+    "confidence": "high",
+    "step": {
+     "label": "Download all your invoices",
+     "act": "invoices",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 30,
+   "raw": "{\"reading\":\"you said “turn on two-factor”\",\"confidence\":\"high\",\"step\":{\"label\":\"Turn on two-factor authentication\",\"act\":\"tfa\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “turn on two-factor”",
+    "confidence": "high",
+    "step": {
+     "label": "Turn on two-factor authentication",
+     "act": "tfa",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 812,
+   "raw": "{\"reading\":\"you said “turn on two-factor”\",\"confidence\":\"high\",\"step\":{\"label\":\"Turn on two-factor authentication\",\"act\":\"tfa\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “turn on two-factor”",
+    "confidence": "high",
+    "step": {
+     "label": "Turn on two-factor authentication",
+     "act": "tfa",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 460,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 472,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 14,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 789,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1180,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 42,
+   "raw": "{\"reading\":\"you said “I still need help with my bill”\",\"confidence\":\"high\",\"step\":{\"label\":\"See monthly and annual side by side\",\"act\":\"compare\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “I still need help with my bill”",
+    "confidence": "high",
+    "step": {
+     "label": "See monthly and annual side by side",
+     "act": "compare",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1033,
+   "raw": "{\"reading\":\"you said “I still need help with my bill”\",\"confidence\":\"high\",\"step\":{\"label\":\"See monthly and annual side by side\",\"act\":\"compare\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “I still need help with my bill”",
+    "confidence": "high",
+    "step": {
+     "label": "See monthly and annual side by side",
+     "act": "compare",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\":\"you said “help me decide”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “help me decide”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 937,
+   "raw": "{\"reading\":\"you said “help me decide”\",\"confidence\":\"high\",\"step\":{\"label\":\"Attach what you looked at to your question\",\"act\":\"attach\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “help me decide”",
+    "confidence": "high",
+    "step": {
+     "label": "Attach what you looked at to your question",
+     "act": "attach",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 977,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 25,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 496,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 22,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 389,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 991,
+   "raw": "{\"reading\":\"not sure yet\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What do you need?\"}",
+   "json": {
+    "reading": "not sure yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What do you need?"
+   },
+   "error": null
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\":\"you said “what does Pro cost?”\",\"confidence\":\"high\",\"step\":{\"label\":\"See monthly and annual side by side\",\"act\":\"compare\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "you said “what does Pro cost?”",
+    "confidence": "high",
+    "step": {
+     "label": "See monthly and annual side by side",
+     "act": "compare",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 976,
+   "raw": "{\"reading\":\"you said “what does Pro cost?”\",\"confidence\":\"high\",\"step\":{\"label\":\"See monthly and annual side by side\",\"act\":\"compare\",\"basedOn\":[\"p1\",\"p999\"]},\"ask\":null}",
+   "json": {
+    "reading": "you said “what does Pro cost?”",
+    "confidence": "high",
+    "step": {
+     "label": "See monthly and annual side by side",
+     "act": "compare",
+     "basedOn": [
+      "p1",
+      "p999"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  }
+ ]
+}

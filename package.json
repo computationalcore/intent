@@ -20,7 +20,9 @@
     "test": "node --test test/*.test.js",
     "e2e": "bash test/browser/e2e.sh",
     "e2e:demo": "bash test/browser/demo.sh",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "eval": "node eval/run.mjs",
+    "eval:score": "node eval/score.mjs"
   },
   "engines": {
     "node": ">=20"

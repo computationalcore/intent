@@ -29,7 +29,7 @@ test("record: returns a public point, drops unnamed targets, rejects unknown kin
   assert.equal(core.record("clicked", { label: "   " }), null);
   assert.equal(core.record("read", {}), null);
   assert.throws(() => core.record("hovered", { label: "x" }), /unknown point kind/);
-  assert.equal(KINDS.length, 10);
+  assert.equal(KINDS.length, 11);
 });
 
 test("record: same kind + label + context merges, anything else is a new point", () => {

@@ -42,8 +42,7 @@ export function createPatterns(options = {}) {
 
   /** Another occurrence of a point. Views set the current view; everything else is attributed to it. */
   function note(p) {
-    const reads = p.kind === "revisited" && log.some((q) => q.kind === "read" && q.label === p.label && (q.context || "") === (p.context || ""));
-    const isView = (p.kind === "navigated" || p.kind === "revisited") && !reads;
+    const isView = p.kind === "navigated" || p.kind === "revisited";
     if (isView) curView = p.label;
     log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, at: p.at, view: isView ? p.label : curView, isView });
     if (log.length > o.maxLog) log.splice(0, log.length - o.maxLog);
@@ -81,8 +80,8 @@ export function createPatterns(options = {}) {
     // going back to a view: twice or more, or once after changing something there
     for (const occ of views) {
       const first = occ[0], last = occ[occ.length - 1], returns = occ.length - 1;
-      const acted = log.filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.label && q.at >= first.at && q.at <= last.at);
-      if (returns < 1 || (returns < 2 && !acted.length)) continue;
+      const acted = log.filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.label && q.at >= first.at && q.at <= last.at).slice(-2);   // the visits and the latest things done there: that is what the shape rests on
+      if (returns < 1 || (returns < 3 && !acted.length)) continue;   // without a change there, only a real pace of returning counts
       const text = returns >= 2 ? phrase("reconsidering", { label: first.label, times: times(returns) })
         : phrase("reconsideringActed", { label: first.label });
       out.push({ kind: "reconsidering", label: first.label, context: first.context, text, support: [...new Set([...occ, ...acted].sort((a, b) => log.indexOf(a) - log.indexOf(b)).map((q) => q.id))], strength: occ.length + acted.length });
@@ -90,7 +89,7 @@ export function createPatterns(options = {}) {
 
     // three or more views, each seen at least twice
     const circling = views.filter((occ) => occ.length >= 2);
-    if (circling.length >= 3) {
+    if (circling.length >= 3 && circling.reduce((n, occ) => n + occ.length, 0) >= 9) {   // three views, and real ground covered
       out.push({ kind: "loop", text: phrase("loop", { list: list(circling.map((occ) => occ[0].label), and) }), support: [...new Set(circling.flat().map((q) => q.id))], strength: circling.reduce((n, occ) => n + occ.length, 0) });
     }
 
@@ -110,7 +109,7 @@ export function createPatterns(options = {}) {
     // a section read, then read again: on the same stay in its view (scrolled away and back), or twice anyway.
     // Coming back to a tab re-reads its section after a few seconds away; that alone is not re-reading.
     for (const occ of groups((q) => q.kind === "read")) {
-      const again = log.filter((r) => r.kind === "revisited" && r.label === occ[0].label && (r.context || "") === (occ[0].context || "") && !r.isView);
+      const again = log.filter((r) => r.kind === "reread" && r.label === occ[0].label && (r.context || "") === (occ[0].context || ""));
       const between = (a, b) => log.slice(log.indexOf(a) + 1, log.indexOf(b)).some((r) => r.isView);
       const real = again.filter((r, i) => i >= 1 || !between(occ[occ.length - 1], r));
       if (!real.length) continue;
@@ -143,7 +142,7 @@ export function createPatterns(options = {}) {
       distinctViews: new Set(log.filter((q) => q.isView).map((q) => q.label)).size,
       returns: n((q) => q.kind === "revisited" && q.isView),
       reads: n((q) => q.kind === "read"),
-      rereads: n((q) => q.kind === "revisited" && !q.isView),
+      rereads: n((q) => q.kind === "reread"),
       changes: n((q) => q.kind === "changed"),
       clicks: n((q) => q.kind === "clicked"),
       selections: n((q) => q.kind === "selected"),

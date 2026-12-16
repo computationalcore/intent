@@ -12,7 +12,23 @@ python3 -m http.server 8000        # from the repository root
 npm run e2e:demo                   # 32 checks in headless Chrome, desktop + iPhone 14, with a fake model endpoint
 ```
 
+**With a real model, without touching a key:**
+
+```sh
+bash demo/try.sh                   # serves the demo on :8767 and a key proxy on :8769, prints the URL to open
+```
+
+The proxy (`scripts/model-proxy.py`) reads the key from `MODEL_KEY` or from this pi
+installation's `~/.pi/agent/auth.json` (`zai.key`), attaches it server-side, and forwards to
+any OpenAI-compatible upstream (`--upstream`, default z.ai). The page gets only the base URL
+and model name, through the URL (`?base=…&model=…&use=1`), never the key. One call at a
+time, at most one every 3 s, and a 30 s rest after any error (quota, rate limit, junk).
+
 ## The assistant's contract
+
+- **No prompt box on the page.** The line to type exists only where it belongs: under a
+  question the assistant asked, as "Something else…" on a reading, or behind the product's
+  own **Ask Fern** button. Quiet means nothing on screen.
 
 - **Quiet until the moment.** It speaks only when the library says so: a cue, off autopilot
   (you came back to something, paused, erased a draft), never while you type.

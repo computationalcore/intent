@@ -182,8 +182,8 @@ $("#refund-send").addEventListener("click", () => { $("#refund").close(); toast(
 
 /* ---------------- the assistant ---------------- */
 const settled = new Set();                              // ids the person already answered
-const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others: [], wrongStreak: 0, cooldown: false };
-const model = { base: "", model: "", key: "", use: false, error: null, calls: 0, exchange: null };
+const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others: [], wrongStreak: 0, cooldown: false, typing: false };
+const model = { base: "", model: "", key: "", use: false, error: null, calls: 0, exchange: null, busy: false, lastAt: 0, until: 0 };
 let offerSeq = 0;                                       // readings without a stable id (their words, a model's) get a fresh one each time
 const consumed = new Set();                           // stated points already acted on (a statement is read once)
 const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values(TIERS).map((t) => t.name), period: () => state.period, tfa: () => state.tfa, autoRenew: () => state.autoRenew, settled: (id) => settled.has(id), consumed: (id) => consumed.has(id) };
@@ -191,20 +191,26 @@ const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values
 function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) consumed.add(p.id); return p; }
 const isLive = (s) => s && !settled.has(s.id);
 
+const MODEL = { minGapMs: 3000, backoffMs: 30000 };   // one call at a time, never a burst, and a rest after a failure
 async function decide() {
   const pkt = ip.packet(), narrative = ip.narrative();
-  if (model.use && model.base && model.model) {
-    model.calls++;
+  if (model.use && model.base && model.model && !model.busy && Date.now() - model.lastAt >= (model.until || 0)) {
+    model.busy = true; model.lastAt = Date.now(); model.calls++;
     try {
       const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetch);
       model.error = null; model.exchange = { request: d.request, response: d.raw };
       return d;
-    } catch (err) { model.error = String(err.message || err); model.exchange = { error: model.error }; }
+    } catch (err) {
+      model.error = String(err.message || err); model.exchange = { error: model.error };
+      model.until = Date.now() + MODEL.backoffMs;   // the endpoint said no (quota, rate, junk): let it rest, local engine meanwhile
+    } finally { model.busy = false; }
   }
   return localDecide(pkt, product);
 }
 
 function quiet() { ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
+/** The fallback: the person wants to say it themselves. Proposals on the table are left unanswered, not rejected. */
+function clarify(focus = true) { ui.phase = "clarify"; setWhy(false); renderAssistant(); if (focus) $("#say-input").focus(); }
 let askedLoop = false;                                  // "not finding it?" is asked once per circle, and a reading outranks it
 function askInstead(text) {
   ui.phase = "ask"; ui.readingS = null; ui.stepS = null;
@@ -234,8 +240,11 @@ function showStep(step) {
   renderAssistant(); renderInspector();
 }
 function renderAssistant() {
-  const card = $("#card");
+  const card = $("#card"), say = $("#say");
   card.hidden = ui.phase === "quiet";
+  $("#assistant").hidden = ui.phase === "quiet";           // no box on the page while the assistant has nothing to say or ask
+  say.hidden = !(ui.phase === "ask" || ui.phase === "clarify" || ui.phase === "alts" && ui.typing);
+  $("#clarify-row").hidden = !(ui.phase === "reading" || ui.phase === "step");
   $("#ask").hidden = ui.phase !== "ask";
   $("#yesno").hidden = ui.phase !== "reading";
   $("#step").hidden = ui.phase !== "step" || !ui.stepS;
@@ -299,8 +308,11 @@ $("#alt-chips").addEventListener("click", (e) => {
   ui.readingS = s;
   if (o.step) { ui.decision = { ...ui.decision, id: o.id, step: o.step }; showStep(o.step); } else { ui.phase = "step"; renderAssistant(); }
 });
-$("#type-it").addEventListener("click", () => { ui.phase = "quiet"; quiet(); $("#say-input").focus(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.phase === "ask" || ui.phase === "alts")) quiet(); });   // a question or a list of maybes can be left
+$("#type-it").addEventListener("click", () => { ui.typing = true; ui.phase = "alts"; renderAssistant(); $("#say-input").focus(); });   // the line, when they want it
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (ui.phase === "ask" || ui.phase === "alts" || ui.phase === "clarify")) quiet(); });   // a question, a list of maybes or an open line can be left
+$("#ask-fern").addEventListener("click", () => clarify());
+$("#something-else").addEventListener("click", () => clarify());
+$("#say-cancel").addEventListener("click", () => quiet());
 $("#doit").addEventListener("click", () => {
   if (!isLive(ui.stepS) || !ui.decision) return;
   const d = ui.decision, s = ui.stepS, r = ui.readingS;
@@ -346,7 +358,8 @@ function chip(cls, text) { const s = document.createElement("span"); s.className
 function renderInspector() {
   const r = ip.readiness(), pkt = ip.packet(), st = ip.stats();
   const d = ui.decision ? { ...ui.decision, request: undefined, raw: undefined, others: ui.decision.others && ui.decision.others.map((o) => o.reading) } : null;
-  $("#insp-decision").textContent = (model.use ? `model ${model.error ? "ERROR: " + model.error + " (local engine used)" : model.calls ? "answered" : "armed, no call yet"}` : "local engine") + "\n" + JSON.stringify(d, null, 2);
+  const resting = model.until > Date.now() ? `, resting ${Math.ceil((model.until - Date.now()) / 1000)}s` : "";
+  $("#insp-decision").textContent = (model.use ? `model ${model.error ? "ERROR: " + model.error + " (local engine used" + resting + ")" : model.calls ? "answered" : "armed, no call yet"}` : "local engine") + "\n" + JSON.stringify(d, null, 2);
   $("#insp-exchange").textContent = model.exchange ? JSON.stringify(model.exchange, null, 2) : "(no model call yet)";
   const ready = $("#insp-ready");
   ready.replaceChildren(
@@ -365,6 +378,10 @@ $("#insp-reset").addEventListener("click", () => { Object.assign(state, DEFAULTS
 /* ---------------- boot ---------------- */
 renderAll();
 $("#insp").open = matchMedia("(min-width: 1100px)").matches;
+{                                                      // a model can be armed from the URL (a local proxy holds the key): never the key itself
+  const q = new URLSearchParams(location.search);
+  if (q.get("base")) { $("#m-base").value = q.get("base"); $("#m-model").value = q.get("model") || ""; $("#m-use").checked = q.get("use") === "1"; $("#model-form").dispatchEvent(new Event("input")); model.use = q.get("use") === "1"; }
+}
 for (const ev of ["point", "cue", "resolve", "retract", "clear"]) ip.on(ev, renderInspector);
 setInterval(renderInspector, 400);
 renderInspector();

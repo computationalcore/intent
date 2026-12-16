@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The demo with a real model in the loop, without touching a key.
+#   bash demo/try.sh                 # MODEL=glm-5.3-flash by default; bind=0.0.0.0 so a phone/laptop on your network can open it
+#   BIND=127.0.0.1 bash demo/try.sh  # this machine only
+# Starts: the demo (http://<host>:8767/demo/) already armed with the model, and a key proxy on 8769 that
+# reads the key from this pi installation (~/.pi/agent/auth.json, zai.key) or $MODEL_KEY. The key never
+# reaches the browser. Ctrl-C stops both.
+set -u
+cd "$(dirname "$0")/.."
+PORT=8767; MPORT=8769; MODEL="${MODEL:-glm-5.3-flash}"; BIND="${BIND:-0.0.0.0}"
+for p in $PORT $MPORT; do ss -ltn 2>/dev/null | grep -q ":$p " && { echo "port $p is busy; stop whatever uses it first" >&2; exit 2; }; done
+[ -f test/browser/.marker ] && rm -f test/browser/.marker
+exec 3>&2
+python3 test/browser/serve.py "$PORT" "$BIND" >/dev/null 2>&1 & S=$!
+python3 scripts/model-proxy.py --port "$MPORT" --bind "$BIND" 2>&1 | grep --line-buffered -v "^$" >&3 & M=$!
+trap 'kill $S $M 2>/dev/null; pkill -P $M 2>/dev/null' EXIT
+sleep 0.7
+HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"; [ -n "$HOST" ] || HOST="127.0.0.1"
+Q="?base=http://$HOST:$MPORT/v1&model=$MODEL&use=1"
+echo "demo, model armed : http://$HOST:$PORT/demo/$Q"
+echo "  (on this machine : http://127.0.0.1:$PORT/demo/?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1 )"
+echo "model status      : curl -s http://127.0.0.1:$MPORT/v1/status"
+wait

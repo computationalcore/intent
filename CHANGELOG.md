@@ -22,9 +22,28 @@
   `accidental` also retracts the suggestion's premises. `REASONS`.
 - **`sanitizeProposal(output, packet)`**: what a model hands back, kept to ids that exist,
   so a model can never invent a trail.
+- **`reread` kind**: a section read again is its own fact ("read Refunds again", weight 1),
+  no longer a `revisited` ("went back to Refunds"): a route revisited and a section re-read
+  were indistinguishable before. Shapes read it cleanly: `rereading` fires on the same stay
+  in the view or twice anyway; `reconsidering` without a change needs three returns; `loop`
+  needs nine visits among three views.
+- The story keeps the framing and the answers whatever the budget (they were being clipped
+  on long pages), tells at most three shapes, and never lists a re-read as a bare point.
+- A named block that holds sections (`data-signal` on a panel) is a container, not a click
+  target: clicking a checkbox inside the Billing panel no longer records "clicked Billing".
+- A pointer resting on what it just clicked is not a hover rest ("looked at Plan", "looked
+  at Ask Fern").
+- `packet().patterns[].evidence`: a shape's support as public points, also when the cap
+  keeps them out of `points[]`. A supported point re-enters the packet only by displacing a
+  light, uncited fact (never a change, a selection, a navigation).
+- **Demo**: no prompt box on the page (the line appears under a question, as "Something
+  else…" on a reading, or behind the product's Ask button); URL-armed model config
+  (`?base=&model=&use=1`, never a key); one model call at a time, 3 s apart, 30 s rest after
+  an error; `demo/try.sh` serves the demo plus a key-holding proxy (`scripts/model-proxy.py`);
+  `test/browser/model-check.sh` runs the flows against a real endpoint and prints every
+  decision and the narrative it received.
 - Sections inside `[data-signal-ignore]` are no longer watched for reading (the demo's own
-  assistant card was being "read"). A section re-read only because its tab was left and
-  returned to is no longer "rereading".
+  assistant card was being "read").
 - **Demo rebuilt**: an assistant that shows its reading as a guess (confirm / correct with
   one tap, alternatives as chips), stops guessing after two wrong guesses, takes the
   person's words in one line, records dismissal reasons, and runs a local shape engine or

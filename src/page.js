@@ -126,10 +126,13 @@ export function controlOf(el, root = ROOT()) {
 /** What a click landed on. nav = an in-page view change (tab, anchor, data-signal-nav). */
 /** A section is a place, not a control: only an explicit role or data-signal-nav makes it clickable. */
 const sectionOnly = (a) => a.matches(SEL.section) && !a.matches("[role=button],[role=tab],[role=link],a,button,summary,[data-signal-nav]");
+const INTERACTIVE = "a,button,input,select,textarea,summary,[role=button],[role=tab],[role=link],[role=menuitem],[role=option],[role=treeitem],[data-signal-nav]";
+/** A named block that holds sections is a container (a panel, a page area): it gives them their context, it is not a thing to click. */
+const containerOnly = (a) => !a.matches(INTERACTIVE) && a.matches("[data-signal]") && !!a.querySelector?.(SEL.section);
 
 export function actionTarget(el, root = ROOT()) {
   let a = el?.closest?.(SEL.actionable);
-  while (a && sectionOnly(a)) a = a.parentElement?.closest?.(SEL.actionable);   // a click inside a plain section lands on nothing
+  while (a && (sectionOnly(a) || containerOnly(a))) a = a.parentElement?.closest?.(SEL.actionable);   // a click inside a plain section or a named container lands on nothing
   if (!a) return null;
   if (controlOf(a, root)) return { control: true };
   const label = labelOf(a, root);
@@ -167,7 +170,7 @@ export function sectionsOf(root = ROOT()) {
 /** The nameable thing under a resting pointer: the control or link, else the section. */
 export function hoverTarget(el, root = ROOT()) {
   let a = el?.closest?.(SEL.actionable + "," + SEL.control);
-  while (a && sectionOnly(a)) a = a.parentElement?.closest?.(SEL.actionable + "," + SEL.control);
+  while (a && (sectionOnly(a) || containerOnly(a))) a = a.parentElement?.closest?.(SEL.actionable + "," + SEL.control);
   const label = a ? labelOf(a, root) : "";
   if (label) return { label, context: sectionOf(a, root) };
   const s = el?.closest?.(SEL.section);
