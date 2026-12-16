@@ -8,11 +8,12 @@
 set -u
 cd "$(dirname "$0")/.."
 PORT=8767; MPORT=8769; MODEL="${MODEL:-glm-5.3-flash}"; BIND="${BIND:-0.0.0.0}"
+# another provider: MODEL_KEY=sk-... UPSTREAM=https://openrouter.ai/api/v1 MODEL=vendor/model bash demo/try.sh
 for p in $PORT $MPORT; do ss -ltn 2>/dev/null | grep -q ":$p " && { echo "port $p is busy; stop whatever uses it first" >&2; exit 2; }; done
 [ -f test/browser/.marker ] && rm -f test/browser/.marker
 exec 3>&2
 python3 test/browser/serve.py "$PORT" "$BIND" >/dev/null 2>&1 & S=$!
-python3 scripts/model-proxy.py --port "$MPORT" --bind "$BIND" 2>&1 | grep --line-buffered -v "^$" >&3 & M=$!
+python3 scripts/model-proxy.py --port "$MPORT" --bind "$BIND" ${UPSTREAM:+--upstream "$UPSTREAM"} 2>&1 | grep --line-buffered -v "^$" >&3 & M=$!
 trap 'kill $S $M 2>/dev/null; pkill -P $M 2>/dev/null' EXIT
 sleep 0.7
 HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"; [ -n "$HOST" ] || HOST="127.0.0.1"
