@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-16)
+
+The stream becomes a story a model can read, framed honestly, with the person able to answer back.
 
 - **Patterns: the shape of what happened.** `packet().patterns` and `patterns()` name the
   shapes actions make in neutral words (`reconsidering`, `loop`, `dead-end`, `rereading`,
