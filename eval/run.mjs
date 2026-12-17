@@ -9,6 +9,8 @@
  *
  *   INTENT_MODEL_BASE=https://api.openai.com/v1 INTENT_MODEL_KEY=sk-... INTENT_MODEL=gpt-4o-mini \
  *     npm run eval [-- --repeat 3]          (or --base/--key/--model; the key is never written anywhere)
+ *   --no-thinking   z.ai reasoning models: thinking disabled in the request, as the demo sends it
+ *   --retries N     retries per answer (default 2); the raw file is written after every answer, so a run cut short keeps what it got
  *   npm run eval -- --sheet                 the two prompts of every moment, to run by hand
  *   npm run eval -- --stub                  the pipeline with no model at all (plumbing only)
  */
@@ -49,9 +51,10 @@ export function stubAnswer(task, arm, pkt) {
   };
 }
 
-/** One chat completion from any OpenAI-compatible endpoint. Two retries; the answer text comes back raw. */
-export async function ask(base, key, model, messages, { retries = 2, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  const body = JSON.stringify({ model, temperature: 0, messages });
+/** One chat completion from any OpenAI-compatible endpoint. `retries` retries; `extra` goes into the request body
+ *  (z.ai's reasoning models: { thinking: { type: "disabled" } }, as the demo sends). The answer text comes back raw. */
+export async function ask(base, key, model, messages, { retries = 2, extra = {}, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const body = JSON.stringify({ model, temperature: 0, ...extra, messages });
   let last = "";
   for (let i = 0; i <= retries; i++) {
     try {
@@ -84,6 +87,9 @@ async function main() {
   const repeat = Math.max(1, parseInt(arg("repeat", "1"), 10) || 1);
   const arms = String(arg("arms", "typed,packet")).split(",").filter((a) => a in ARMS);
   const only = arg("only") ? new Set(String(arg("only")).split(",")) : null;
+  const retries = Math.max(0, parseInt(arg("retries", "2"), 10) || 0);
+  const noThinking = !!arg("no-thinking");                 // z.ai reasoning models: answer, do not think for a minute (the demo does the same)
+  const extra = noThinking ? { thinking: { type: "disabled" } } : {};
   const tasks = TASKS.filter((t) => !only || only.has(t.id));
   const out = arg("out");
   if (!arms.length) { console.error("eval: --arms must be typed, packet or both"); process.exit(2); }
@@ -101,29 +107,31 @@ async function main() {
   }
   const samples = [];
   const t0 = Date.now();
+  const slug = String(model || "stub").replace(/[^a-z0-9.-]+/gi, "-").replace(/^-+|-+$/g, "").slice(-40) || "model";
+  const file = out || join(ROOT, "eval", "results", `raw-${stub ? "stub" : slug}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.json`);
+  mkdirSync(dirname(file), { recursive: true });
+  // written after every sample: a run cut short (a slow endpoint, a closed session) keeps what it got
+  const flush = (done) => writeFileSync(file, JSON.stringify({ meta: {
+    library: VERSION, model: stub ? "stub" : model, host: stub ? null : new URL(base).host, stub, thinking: noThinking ? "disabled" : "default", retries,
+    tasks: tasks.length, repeat, arms, samples: samples.length, errors: samples.filter((x) => x.error).length, done,
+    seconds: Math.round((Date.now() - t0) / 1000), at: new Date().toISOString(),
+  }, samples }, null, 1));
   for (let r = 1; r <= repeat; r++) {
     for (const t of tasks) {
       const s = play(t);
       for (const arm of arms) {
         const user = ARMS[arm](t, s);
         const messages = [{ role: "system", content: SYSTEM }, { role: "user", content: JSON.stringify(user) }];
-        const res = stub ? stubAnswer(t, arm, s.pkt) : await ask(base, key, model, messages);
+        const res = stub ? stubAnswer(t, arm, s.pkt) : await ask(base, key, model, messages, { retries, extra });
         samples.push({ task: t.id, group: t.group, arm, repeat: r, userChars: messages[1].content.length, ...res });
         console.log(`${t.id} ${t.group.padEnd(10)} ${arm.padEnd(6)} ${res.error ? "ERROR " + res.error : res.json ? JSON.stringify(res.json.reading ?? res.json) : "no JSON: " + JSON.stringify(res.raw.slice(0, 60))}`);
+        flush(false);
       }
     }
   }
-  const slug = String(model || "stub").replace(/[^a-z0-9.-]+/gi, "-").replace(/^-+|-+$/g, "").slice(-40) || "model";
-  const file = out || join(ROOT, "eval", "results", `raw-${stub ? "stub" : slug}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.json`);
-  mkdirSync(dirname(file), { recursive: true });
-  const meta = {
-    library: VERSION, model: stub ? "stub" : model, host: stub ? null : new URL(base).host, stub,
-    tasks: tasks.length, repeat, arms, samples: samples.length, errors: samples.filter((x) => x.error).length,
-    seconds: Math.round((Date.now() - t0) / 1000), at: new Date().toISOString(),
-  };
-  writeFileSync(file, JSON.stringify({ meta, samples }, null, 1));
-  console.log(`eval: ${samples.length} answers (${meta.errors} errors) in ${meta.seconds} s -> ${file}`);
-  if (meta.errors) process.exit(1);
+  flush(true);
+  console.log(`eval: ${samples.length} answers (${samples.filter((x) => x.error).length} errors) in ${Math.round((Date.now() - t0) / 1000)} s -> ${file}`);
+  if (samples.some((x) => x.error)) process.exit(1);
 }
 
 if (process.argv[1] && join(process.argv[1]) === fileURLToPath(import.meta.url)) main();

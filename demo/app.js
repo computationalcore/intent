@@ -182,7 +182,7 @@ $("#refund-send").addEventListener("click", () => { $("#refund").close(); toast(
 
 /* ---------------- the assistant ---------------- */
 const settled = new Set();                              // ids the person already answered
-const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others: [], wrongStreak: 0, cooldown: false, typing: false };
+const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others: [], wrongStreak: 0, cooldown: false, typing: false, answered: false };   // answered: the person closed this moment (confirmed, dismissed, spoke); a late model reading stays out
 const model = { base: "", model: "", key: "", use: false, error: null, calls: 0, exchange: null, busy: false, lastAt: 0, until: 0 };
 let offerSeq = 0;                                       // readings without a stable id (their words, a model's) get a fresh one each time
 const consumed = new Set();                           // stated points already acted on (a statement is read once)
@@ -198,15 +198,16 @@ function decideLocal() { return localDecide(ip.packet(), product); }
 let decideSeq = 0;
 async function decideModel(seq) {
   const pkt = ip.packet(), narrative = ip.narrative();
-  if (!(model.use && model.base && model.model) || model.busy || Date.now() - model.lastAt < (model.until || 0)) return null;
+  if (!(model.use && model.base && model.model) || model.busy || Date.now() < model.until) return null;   // one call at a time; a rest after a failure (the rest is an absolute time: compared with the clock, not with the time since the last call)
   model.busy = true; model.lastAt = Date.now(); model.calls++;
   renderInspector();
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), MODEL.waitMs);
+  const t0 = Date.now();
   const fetchTimed = (u, init) => fetch(u, { ...init, signal: ctl.signal });
   try {
     const d = await modelDecide(pkt, narrative, model, hooks.fetch || fetchTimed);
     clearTimeout(timer);
-    model.error = null; model.exchange = { request: d.request, response: d.raw, ms: Date.now() - model.lastAt };
+    model.error = null; model.exchange = { request: d.request, response: d.raw, ms: Date.now() - t0 };
     return d;
   } catch (err) {
     clearTimeout(timer);
@@ -215,20 +216,24 @@ async function decideModel(seq) {
     return null;
   } finally { model.busy = false; renderInspector(); }
 }
-/** Replace what is on the table with the model's reading (only while the same card is up and unanswered). */
+/** Replace what is on the table with the model's reading, while the same moment is still open: a card up and unanswered,
+ *  the engine's own question when it had nothing, or nothing at all yet (the engine had no reading: the model's opens the moment). */
 function applyModel(d, seq) {
-  if (!d || seq !== decideSeq || ui.phase === "quiet" || !isLive(ui.readingS)) return;
-  const local = ui.decision;
-  if (d.reading && local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
+  if (!d || seq !== decideSeq || ui.answered) return;
+  const local = ui.decision, live = isLive(ui.readingS);
+  const asked = ui.phase === "ask" && local && !local.reading;   // the engine had nothing and asked: its question steps aside
+  if (!live && !asked && ui.phase !== "quiet") return;          // a list of maybes or an open line: the person is mid-answer
+  if (d.reading && live && local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
   if (!d.reading) { ui.decision = { ...(local || {}), modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }
-  ui.decision = { ...d, revised: true, local: local ? { reading: local.reading, step: local.step && local.step.label } : null };
+  ui.decision = { ...d, revised: true, local: live && local ? { reading: local.reading, step: local.step && local.step.label } : null };
   ui.readingS = ip.propose({ id: "reading:model" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
-  ui.stepS = null;
+  if (!ui.readingS) return;
+  ui.stepS = null; askedLoop = false;
   if (d.confidence !== "low" && d.step) showStep(d.step); else { ui.phase = "reading"; renderAssistant(); }
   renderInspector();
 }
 
-function quiet() { ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
+function quiet() { ui.answered = true; ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
 /** The fallback: the person wants to say it themselves. Proposals on the table are left unanswered, not rejected. */
 function clarify(focus = true) { ui.phase = "clarify"; setWhy(false); renderAssistant(); if (focus) $("#say-input").focus(); }
 let askedLoop = false;                                  // "not finding it?" is asked once per circle, and a reading outranks it
@@ -241,7 +246,7 @@ function askInstead(text) {
 }
 function offer(d) {
   if (!d) return;
-  if (!d.reading) { if (d.ask && !askedLoop) { askedLoop = true; askInstead(d.ask); } return; }
+  if (!d.reading) { ui.decision = d; ui.others = []; if (d.ask && !askedLoop) { askedLoop = true; askInstead(d.ask); } return; }   // the engine's own decision, even with nothing to offer
   askedLoop = false;
   ui.decision = d; ui.others = d.others || [];
   const fresh = !d.id || d.stated || d.source === "model";   // not one of the engine's named readings: never "answered before"
@@ -291,6 +296,7 @@ function onCue(type) {
   if ((ui.phase !== "quiet" && !(ui.phase === "ask" && ui.wrongStreak < 2)) || (ui.cooldown && type !== "cue")) return;
   if (!ip.shouldSuggest()) return;
   if (ui.wrongStreak >= 2) return askInstead();
+  ui.answered = false;                                     // a new moment: whatever it brings is still open
   const seq = ++decideSeq;
   offer(decideLocal());
   if (model.use && model.base && model.model) decideModel(seq).then((d) => applyModel(d, seq));
@@ -301,12 +307,12 @@ ip.on("point", (p) => { if (renewOff(p)) lastOff = p; onCue("point"); });
 ip.on("cue", () => { ui.cooldown = false; onCue("cue"); });
 ip.on("retract", () => { if (ui.stepS && !ui.stepS.basedOn.length) quiet(); });     // "wasn't on purpose" emptied its basis
 ip.on("resolve", ({ id, outcome }) => {
-  settled.add(id); ui.cooldown = true;
+  settled.add(id); ui.cooldown = true; ui.answered = true;           // the person answered this moment
   const isStep = ui.stepS && ui.stepS.id === id, isReading = ui.readingS && ui.readingS.id === id;
   if (isStep && outcome === "rejected" && isLive(ui.readingS)) ip.reject(ui.readingS);   // a dismissed step settles its reading too
   if (isStep && outcome === "rejected" || (isReading && ui.phase === "reading" && outcome === "rejected")) quiet();   // Esc, No, a dismissal: the card leaves
 });
-ip.on("clear", () => { settled.clear(); consumed.clear(); ui.wrongStreak = 0; ui.cooldown = false; lastOff = null; quiet(); });
+ip.on("clear", () => { settled.clear(); consumed.clear(); ui.wrongStreak = 0; ui.cooldown = false; lastOff = null; askedLoop = false; quiet(); });
 
 $("#yes").addEventListener("click", () => {
   const s = ui.readingS;
@@ -371,7 +377,7 @@ $("#say").addEventListener("submit", (e) => {
   $("#say-input").value = "";
   if (ui.phase !== "quiet" && isLive(ui.stepS)) ip.reject(ui.stepS);      // they spoke instead: what was on the table is moot
   const p = ip.record("stated", { label: text });
-  ui.wrongStreak = 0; ui.cooldown = false;
+  ui.wrongStreak = 0; ui.cooldown = false; ui.answered = false;
   const seq = ++decideSeq;
   const d = decideLocal();
   ui.decision = d; if (d.stated && p) consumed.add(p.id); renderInspector(); offer(d);
@@ -394,7 +400,7 @@ function renderInspector() {
   const d = ui.decision ? { ...ui.decision, request: undefined, raw: undefined, others: ui.decision.others && ui.decision.others.map((o) => o.reading) } : null;
   const resting = model.until > Date.now() ? `, resting ${Math.ceil((model.until - Date.now()) / 1000)}s` : "";
   const last = model.exchange && model.exchange.ms ? `, last answer ${Math.round(model.exchange.ms / 1000)} s` : "";
-  const tag = !model.use ? "local engine" : ui.decision && ui.decision.revised ? "MODEL reading (it replaced the local one)" + last : ui.decision && ui.decision.modelAgreed ? "model agreed with the local reading" + last : ui.decision && ui.decision.modelSays ? `model says ${ui.decision.modelSays}` : model.error ? "ERROR: " + model.error + " (local reading shown" + resting + ")" : model.busy ? "model thinking (local reading shown meanwhile)" : "model armed";
+  const tag = !model.use ? "local engine" : ui.decision && ui.decision.revised ? (ui.decision.local ? "MODEL reading (it replaced the local one)" : "MODEL reading (the local engine had nothing)") + last : ui.decision && ui.decision.modelAgreed ? "model agreed with the local reading" + last : ui.decision && ui.decision.modelSays ? `model says ${ui.decision.modelSays}` : model.error ? "ERROR: " + model.error + " (local reading shown" + resting + ")" : model.busy ? "model thinking (local reading shown meanwhile)" : "model armed";
   $("#insp-decision").textContent = tag + "\n" + JSON.stringify(d, null, 2);
   $("#insp-exchange").textContent = model.exchange ? JSON.stringify(model.exchange, null, 2) : "(no model call yet)";
   const ready = $("#insp-ready");
@@ -409,7 +415,7 @@ function renderInspector() {
   $("#insp-packet").textContent = JSON.stringify(pkt, null, 2);
   $("#insp-stats").textContent = `pointer ${st.pointer} · click ${st.click} · scroll ${st.scroll} · key ${st.key} · delete ${st.delete} · last ${st.last ?? "none"}`;
 }
-$("#insp-reset").addEventListener("click", () => { Object.assign(state, DEFAULTS()); model.exchange = null; model.calls = 0; ip.clear(); renderAll(); });
+$("#insp-reset").addEventListener("click", () => { Object.assign(state, DEFAULTS()); Object.assign(model, { exchange: null, error: null, calls: 0, until: 0 }); ip.clear(); renderAll(); });   // a reset also ends the model's rest after a failure
 
 /* ---------------- boot ---------------- */
 renderAll();

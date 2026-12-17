@@ -7,12 +7,12 @@
 # the inspector, reset, and a phone pass.
 #   npm run e2e:demo      (or: bash test/browser/demo.sh)
 # Needs: agent-browser on PATH + python3. Own session name; two throwaway servers:
-# 127.0.0.1:8767 the repo root (test/browser/serve.py, caching off), 127.0.0.1:8768 the fake
-# model (test/browser/fake-model.py). Downloads are stubbed in the page.
+# 127.0.0.1:8767 the repo root (test/browser/serve.py, caching off; PORT= to change), 127.0.0.1:8768 the fake
+# model (test/browser/fake-model.py; MPORT= to change). Downloads are stubbed in the page.
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipdemo)"
-PORT=8767; MPORT=8768
+PORT="${PORT:-8767}"; MPORT="${MPORT:-8768}"   # the live demo (demo/try.sh) sits on 8767/8769: PORT=8787 MPORT=8788 to test next to it
 for p in $PORT $MPORT; do
   if ss -ltn 2>/dev/null | grep -q ":$p "; then
     echo "demo e2e: port $p is already in use (a stale test server?) - refusing to test the wrong tree" >&2
@@ -140,6 +140,11 @@ A "$(eq "$(trail)" 'How this was picked: this suggestion did not use anything yo
 ab click "#close-top" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
 ab fill "#m-model" "fake-junk" >/dev/null; back; ab wait 500 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__fern.ui.decision.source === "local" && /no JSON reading/.test(window.__fern.model.error) && /ERROR/.test(document.getElementById("insp-decision").textContent))()' | tail -1)")" "model answering prose: the local engine takes over and the inspector says why"
+ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null
+# the engine's own question steps aside for the model's reading: a loop with nothing else to go on, the fake model answers
+ab click "[data-itab=sees]" >/dev/null; ab wait 150 >/dev/null; ab click "#insp-reset" >/dev/null; ab click "[data-itab=decision]" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab wait 3600 >/dev/null   # a fresh story (the reset lives on the library's tab), past the 30 s rest the junk answer started, and the 3 s between calls
+for t in billing plan security billing plan security billing plan; do ab click "#tab-$t" >/dev/null; ab wait 320 >/dev/null; done; ab wait 700 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, p = F.ip.packet().patterns.find((x) => x.kind === "loop"); return !!p && d.source === "model" && d.revised === true && d.local === null && F.phase() === "reading" && !document.getElementById("yesno").hidden; })()' | tail -1)")" "model: the engine had nothing for a loop and asked; the model's reading takes the moment as a guess (the question steps aside)"
 ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null; ab uncheck "#m-use" >/dev/null
 
 # 11. the inspector

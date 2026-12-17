@@ -48,8 +48,9 @@ export function localDecide(pkt, product) {
   };
 
   const tier = product.tier(), period = product.period();
+  const paid = tier.toLowerCase() !== "starter";                  // the free plan has no monthly or annual to weigh (found by the loop test: the reading fired on Starter)
   const rePlan = pat("reconsidering", "Plan"), reBilling = pat("reconsidering", "Billing");
-  if (tier !== "starter" && period === "monthly" && (rePlan || reBilling)) add("compare", `weighing ${tier} monthly against annual`, { label: STEPS.compare.label, act: "compare" }, (rePlan || reBilling).support);
+  if (paid && period === "monthly" && (rePlan || reBilling)) add("compare", `weighing ${tier} monthly against annual`, { label: STEPS.compare.label, act: "compare" }, (rePlan || reBilling).support);
   const reRefunds = pat("rereading", "Refunds");
   const selRefund = pts.find((p) => p.kind === "selected" && /refund/i.test(p.label));
   const readRefunds = pts.find((p) => p.kind === "read" && p.label === "Refunds");

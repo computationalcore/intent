@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- demo: a model's reading now takes the moment whenever the library allowed one and the person
+  has not answered yet: when the local engine had nothing (its reading opens the moment), when
+  the engine only had a question (the question steps aside), and never after a dismissal, a
+  confirmation or a newer cue (`ui.answered` replaces "a card is up" as the test). Before, the
+  model could only speak where the local engine had already spoken.
+- demo: the model called never again after a first failure in a tab (the rest after an error was
+  compared with the time since the last call instead of with the clock); Reset now also ends that
+  rest. The local engine no longer offers "weighing Starter monthly against annual" (the free plan
+  was compared by display name).
+- demo: `test/browser/demo.sh` takes `PORT=` / `MPORT=` so it runs next to the live demo.
+- `test/browser/model-check.sh` waits for each moment's own model call (the local reading shows
+  at once since 0.3.0, so the old check printed the local engine and dismissed the card before
+  the model could answer) and prints what the model was sent and what it did.
+- eval: `--no-thinking` (z.ai), `--retries N`, and the raw file is written after every answer, so
+  a run cut short keeps what it got.
+
 ## 0.3.0 (2026-12-16)
 
 The stream becomes a story a model can read, framed honestly, with the person able to answer back.
