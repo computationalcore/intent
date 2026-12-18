@@ -5,12 +5,13 @@
 # narrative the model was sent, and the latency. Not part of npm test: needs the key on the box.
 #   MODEL=glm-5.3-flash bash test/browser/model-check.sh
 # One moment at a time: each flow waits for ITS model call to finish before the next one
-# starts (the page makes one call at a time), so the whole run takes eight answers. On a slow
-# endpoint, run it while nothing else uses the key (WAIT=300 for a few minutes per answer).
+# starts (the page makes one call at a time), so the whole run takes eight answers. The page cannot
+# see z.ai behind the proxy, so the check arms it with nothink=1 like demo/try.sh does (~3 s an
+# answer; thinking on, 12-36 s). WAIT=<seconds> gives a slow endpoint more rope.
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipmodel)"
-PORT="${PORT:-8767}"; MPORT="${MPORT:-8769}"; MODEL="${MODEL:-glm-5.3-flash}"; WAIT="${WAIT:-170}"
+PORT="${PORT:-8767}"; MPORT="${MPORT:-8769}"; MODEL="${MODEL:-glm-5.3-flash}"; WAIT="${WAIT:-45}"
 for p in $PORT $MPORT; do ss -ltn 2>/dev/null | grep -q ":$p " && { echo "port $p busy" >&2; exit 2; }; done
 SRV=$(exec python3 test/browser/serve.py "$PORT" >/dev/null 2>&1 & echo $!)
 MSRV=$(exec python3 scripts/model-proxy.py --port "$MPORT" --timeout $(( WAIT + 60 )) >/dev/null 2>/tmp/model-proxy.log & echo $!)
@@ -19,7 +20,7 @@ sleep 0.7
 ab() { agent-browser "$@" --session "$S" 2>&1 | tail -1; }
 ev() { agent-browser eval --stdin --session "$S" 2>&1 | tail -1 | tr -d '\\'; }
 str() { ev <<< "$1" | sed 's/^"//; s/"$//'; }
-ARM="?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1&wait=$WAIT"; [ "${NOMODEL:-0}" = "1" ] && ARM=""
+ARM="?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1&nothink=1&wait=$WAIT"   # base64: the answer travels as one token (eval output loses backslashes); [ "${NOMODEL:-0}" = "1" ] && ARM=""
 ab open "http://127.0.0.1:$PORT/demo/$ARM" >/dev/null; ab set viewport 1440 900 >/dev/null; ab wait 1200 >/dev/null
 ab errors --clear >/dev/null
 ev <<'JS' >/dev/null
@@ -34,9 +35,9 @@ show() {   # $1 = title: wait for this moment's model call to finish (its readin
   fi
   sleep 0.5
   echo "### $1  [model call $started, waited ${t}s]"
-  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response }); })()' | python3 -c '
-import json,sys
-d=json.loads(sys.stdin.read())
+  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return btoa(unescape(encodeURIComponent(JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response })))); })()' | python3 -c '
+import base64,json,sys
+d=json.loads(base64.b64decode(sys.stdin.read().strip()))
 print("  model     :", d["model"], ("(" + str(round(d["ms"]/1000)) + " s)") if d.get("ms") else "")
 if d.get("local"): print("  local had :", d["local"])
 print("  on table  :", d["reading"], "| confidence:", d["confidence"], "| phase:", d["phase"], "| card shown:", d["shown"])

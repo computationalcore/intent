@@ -294,6 +294,7 @@
             <label>Model <input id="m-model" type="text" placeholder="gpt-4o-mini" spellcheck="false"></label>
             <label>Key <input id="m-key" type="password" placeholder="sk-…" spellcheck="false"></label>
             <label class="check"><input type="checkbox" id="m-use"> Use the model (falls back to the local engine on any error)</label>
+            <label class="check" title="The page cannot see a reasoning model behind a key proxy: ticked, the request asks it not to think (z.ai: ~3 s an answer instead of 12-36 s)"><input type="checkbox" id="m-nothink"> No thinking (a proxy in front of a reasoning model)</label>
           </form>
           <h4>last decision</h4>
           <pre id="insp-decision">(none yet)</pre>

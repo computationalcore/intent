@@ -363,6 +363,22 @@ test("propose: a live suggestion proposed again is refreshed, not duplicated; a 
   assert.equal(core.propose({ id: "plan", label: "Venice" }), null);
 });
 
+test("withdraw: a proposal taken off the table without an answer leaves the story, is never a dismissal, and may come back", () => {
+  const core = createCore();
+  core.record("navigated", { label: "Plan", context: "Account" });
+  const a = core.propose({ id: "a", label: "See the plans" });
+  const b = core.propose({ id: "b", label: "Compare plans" });
+  assert.equal(core.withdraw(a), true);                      // replaced by a better reading, say
+  assert.equal(core.escape(), "b");                          // the next Escape reaches what is really on the table, not a ghost
+  assert.equal(core.withdraw(b), false);                     // settled: stays as it is
+  assert.equal(core.withdraw("nope"), false);
+  assert.ok(!core.packet().resolved.some((r) => r.label === "See the plans"));   // no outcome was recorded for it
+  assert.ok(core.packet().resolved.some((r) => r.label === "Compare plans" && r.outcome === "rejected"));
+  const again = core.propose({ id: "a", label: "See the plans" });   // its id is free again
+  assert.ok(again && again.outcome === null);
+  assert.equal(core.escape(), "a");
+});
+
 test("counters: raw input per channel, for diagnostics and demos only", () => {
   const { core } = setup();
   assert.deepEqual(core.stats(), { pointer: 0, click: 0, scroll: 0, key: 0, delete: 0, total: 0, last: null });

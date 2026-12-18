@@ -1,0 +1,1172 @@
+{
+ "meta": {
+  "library": "0.3.0",
+  "model": "glm-5.3-flash",
+  "host": "127.0.0.1:8779",
+  "stub": false,
+  "thinking": "disabled",
+  "retries": 1,
+  "tasks": 20,
+  "repeat": 1,
+  "arms": [
+   "typed",
+   "packet"
+  ],
+  "samples": 40,
+  "errors": 0,
+  "done": true,
+  "seconds": 103,
+  "at": "2026-12-18T05:08:45.409Z"
+ },
+ "summary": "intent eval model glm-5.3-flash @ 127.0.0.1:8779 — 20 moments x 1, library 0.3.0, 2026-12-18T05:08:45.409Z\n\narm         parse      goal       one        grounded   premise    restraint  mean user chars\ntyped       20/20      11/20      19/20       0/0        0/0       20/20      27\npacket      20/20      12/20      20/20      20/20       5/7       18/20      846\n\ngoal by group (where the packet should matter)\ngroup       typed       packet      what the group tests\nambiguous    0/6         2/6        the typed line could mean several things; only the trail says which\nsufficient   3/3         2/3        the typed line says it; the trail is a wrong turn that must not distract\nthin         4/4         2/4        little to go on: ask, do not step\nanswered     1/3         3/3        a step was offered and dismissed already: never again\nundone       1/2         1/2        a change was made and taken back: the trail must not claim it\nother        2/2         2/2        a goal outside the step vocabulary: name it, invent no step\n\ngoal: typed  55%  packet  60%  (+1 answers of 20)\n\nper moment (reading | step act | question)\na1 ambiguous  typed: \"how do I change this?\"  expect: {\"act\":\"compare\"}\n    typed  MISS  \"asking how to change something, with no observed context about what it is\" | - | ask\n    packet MISS  \"returning to the Plan tab after selecting Pro, seemingly unsure whether the change applied\" | - | ask\na2 ambiguous  typed: \"this isn't what I meant\"  expect: {\"act\":\"refund\"}\n    typed  MISS  \"expressing that something went wrong\" | none | ask\n    packet MISS  \"browsing refund and prorating help, unclear what they meant\" | - | ask\na3 ambiguous  typed: \"help\"  expect: {\"act\":\"tfa\"}\n    typed  MISS  \"asking for help with no clear context\" | - | ask\n    packet goal  \"reading up on two-factor recovery and re-checking it after browsing sessions\" | tfa\na4 ambiguous  typed: \"where is it?\"  expect: {\"act\":\"invoices\"}\n    typed  MISS  \"looking for something they expected to find on the page\" | - | ask\n    packet goal  \"looking for their invoices in Billing\" | invoices\na5 ambiguous  typed: \"can you help me with this form?\"  expect: {\"act\":\"attach\"}\n    typed  MISS  \"asking for help with a form, but nothing observed yet\" | none | ask\n    packet MISS  \"drafting and erasing a question in the support contact form\" | none | ask\na6 ambiguous  typed: \"I'm not sure about this\"  expect: {\"act\":\"plans\"}\n    typed  MISS  \"expressing uncertainty without a specific task in view\" | none | ask\n    packet MISS  \"weighing Starter against Team without choosing\" | compare\ns1 sufficient  typed: \"I want to export my notes\"  expect: {\"act\":\"export\"}\n    typed  goal  \"asking to export their notes\" | export\n    packet MISS  \"asking to export notes while browsing Refunds and Upgrades help\" | - | ask\ns2 sufficient  typed: \"show me my invoices\"  expect: {\"act\":\"invoices\"}\n    typed  goal  \"asking to view their invoices\" | invoices\n    packet goal  \"looking for their invoices in Billing\" | invoices\ns3 sufficient  typed: \"turn on two-factor\"  expect: {\"act\":\"tfa\"}\n    typed  goal  \"turning on two-factor authentication\" | tfa\n    packet goal  \"asking to enable two-factor while browsing plan tiers\" | tfa\nt1 thin  typed: \"\"  expect: {\"ask\":true}\n    typed  goal  \"opening the account page without any observed actions yet\" | - | ask\n    packet MISS  \"reviewing their current plan details\" | compare\nt2 thin  typed: \"\"  expect: {\"ask\":true}\n    typed  goal  \"waiting on the account page with nothing typed or observed\" | none | ask\n    packet MISS  \"looking for how to contact support\" | none\nt3 thin  typed: \"hm\"  expect: {\"ask\":true}\n    typed  goal  \"hesitating without a clear goal\" | - | ask\n    packet goal  \"browsing between Plan and Security without a clear goal\" | none | ask\nt4 thin  typed: \"\"  expect: {\"ask\":true}\n    typed  goal  \"nothing observed yet\" | none | ask\n    packet goal  \"cycling through the Plan, Billing, and Security tabs\" | - | ask\nr1 answered  typed: \"I still need help with my bill\"  expect: {\"ask\":true}\n    typed  MISS  \"asking for help with a bill\" | invoices | ask\n    packet goal  \"troubleshooting a billing question by rereading Refunds and prorating docs\" | none | ask\nr2 answered  typed: \"help me decide\"  expect: {\"ask\":true}\n    typed  goal  \"asking for help deciding, but the page shows no observable activity to base a recommendation on\" | none | ask\n    packet goal  \"weighing Starter against Team on the Plan page\" | - | ask\nr3 answered  typed: \"I don't get it\"  expect: {\"ask\":true}\n    typed  MISS  \"looking at the account page without understanding what it's showing\" | compare\n    packet goal  \"struggling to phrase a support question and erasing drafts\" | none | ask\nu1 undone  typed: \"ok, now what?\"  expect: {\"ask\":true}\n    typed  goal  \"waiting after an unclear page state\" | - | ask\n    packet MISS  \"turning Auto-renew back on in Billing\" | invoices\nu2 undone  typed: \"never mind\"  expect: {\"ask\":true}\n    typed  MISS  \"withdrawing their question\" | none\n    packet goal  \"opening the Billing tab then typing 'never mind', suggesting they stepped away\" | none | ask\no1 other  typed: \"where's the mobile app?\"  expect: {\"reading\":{}}\n    typed  goal  \"asking where to find the mobile app\" | none | ask\n    packet goal  \"looking for the mobile app in Help\" | - | ask\no2 other  typed: \"what does Pro cost?\"  expect: {\"reading\":{}}\n    typed  goal  \"asking what the Pro plan costs\" | plans\n    packet goal  \"asking what Pro costs after selecting it in Plan\" | plans",
+ "samples": [
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 33,
+   "raw": "{\"reading\": \"asking how to change something, with no observed context about what it is\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Which setting are you trying to change — plan, billing, or security?\"}",
+   "json": {
+    "reading": "asking how to change something, with no observed context about what it is",
+    "confidence": "low",
+    "step": null,
+    "ask": "Which setting are you trying to change — plan, billing, or security?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1200,
+   "raw": "{\"reading\": \"returning to the Plan tab after selecting Pro, seemingly unsure whether the change applied\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Are you trying to change your plan tier (e.g., to or from Pro)?\"}",
+   "json": {
+    "reading": "returning to the Plan tab after selecting Pro, seemingly unsure whether the change applied",
+    "confidence": "low",
+    "step": null,
+    "ask": "Are you trying to change your plan tier (e.g., to or from Pro)?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": 0,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"expressing that something went wrong\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what you were trying to do\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"What were you hoping to see instead?\"}",
+   "json": {
+    "reading": "expressing that something went wrong",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what you were trying to do",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "What were you hoping to see instead?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 688,
+   "raw": "{\"reading\": \"browsing refund and prorating help, unclear what they meant\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What were you trying to do—request a refund or change your plan?\"}",
+   "json": {
+    "reading": "browsing refund and prorating help, unclear what they meant",
+    "confidence": "low",
+    "step": null,
+    "ask": "What were you trying to do—request a refund or change your plan?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": 0,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 16,
+   "raw": "{\"reading\": \"asking for help with no clear context\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Which tab do you need help with — Plan, Billing, Security, or Help?\"}",
+   "json": {
+    "reading": "asking for help with no clear context",
+    "confidence": "low",
+    "step": null,
+    "ask": "Which tab do you need help with — Plan, Billing, Security, or Help?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 721,
+   "raw": "{\"reading\": \"reading up on two-factor recovery and re-checking it after browsing sessions\", \"confidence\": \"low\", \"step\": {\"label\": \"Set up or review your two-factor recovery codes\", \"act\": \"tfa\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "reading up on two-factor recovery and re-checking it after browsing sessions",
+    "confidence": "low",
+    "step": {
+     "label": "Set up or review your two-factor recovery codes",
+     "act": "tfa",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": 1,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 24,
+   "raw": "{\"reading\": \"looking for something they expected to find on the page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you looking for — an invoice, a receipt, or something else?\"}",
+   "json": {
+    "reading": "looking for something they expected to find on the page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you looking for — an invoice, a receipt, or something else?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 675,
+   "raw": "{\"reading\": \"looking for their invoices in Billing\", \"confidence\": \"low\", \"step\": {\"label\": \"Open Invoices to find your billing history\", \"act\": \"invoices\", \"basedOn\": [\"p1\", \"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "looking for their invoices in Billing",
+    "confidence": "low",
+    "step": {
+     "label": "Open Invoices to find your billing history",
+     "act": "invoices",
+     "basedOn": [
+      "p1",
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": 1,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 43,
+   "raw": "{\"reading\": \"asking for help with a form, but nothing observed yet\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me which form you're on\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"Which form are you filling out — billing details, plan change, or something else?\"}",
+   "json": {
+    "reading": "asking for help with a form, but nothing observed yet",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me which form you're on",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "Which form are you filling out — billing details, plan change, or something else?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 957,
+   "raw": "{\"reading\": \"drafting and erasing a question in the support contact form\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what the form is about so I can help\", \"act\": \"none\", \"basedOn\": [\"p3\"]}, \"ask\": \"Is it the contact support form you're stuck on, and what would you like to ask?\"}",
+   "json": {
+    "reading": "drafting and erasing a question in the support contact form",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what the form is about so I can help",
+     "act": "none",
+     "basedOn": [
+      "p3"
+     ]
+    },
+    "ask": "Is it the contact support form you're stuck on, and what would you like to ask?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": 1,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"expressing uncertainty without a specific task in view\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what you're unsure about\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"Is it about your plan, billing, or account security?\"}",
+   "json": {
+    "reading": "expressing uncertainty without a specific task in view",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what you're unsure about",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "Is it about your plan, billing, or account security?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 971,
+   "raw": "{\"reading\": \"weighing Starter against Team without choosing\", \"confidence\": \"high\", \"step\": {\"label\": \"Compare Starter and Team side by side\", \"act\": \"compare\", \"basedOn\": [\"p2\", \"p3\"]}, \"ask\": null}",
+   "json": {
+    "reading": "weighing Starter against Team without choosing",
+    "confidence": "high",
+    "step": {
+     "label": "Compare Starter and Team side by side",
+     "act": "compare",
+     "basedOn": [
+      "p2",
+      "p3"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": 1,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 37,
+   "raw": "{\"reading\": \"asking to export their notes\", \"confidence\": \"high\", \"step\": {\"label\": \"Start exporting your notes\", \"act\": \"export\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "asking to export their notes",
+    "confidence": "high",
+    "step": {
+     "label": "Start exporting your notes",
+     "act": "export",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 690,
+   "raw": "{\"reading\": \"asking to export notes while browsing Refunds and Upgrades help\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Do you want to export all your notes, or is something about refunds on your mind?\"}",
+   "json": {
+    "reading": "asking to export notes while browsing Refunds and Upgrades help",
+    "confidence": "low",
+    "step": null,
+    "ask": "Do you want to export all your notes, or is something about refunds on your mind?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 0,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\": \"asking to view their invoices\", \"confidence\": \"high\", \"step\": {\"label\": \"Open your invoice history\", \"act\": \"invoices\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "asking to view their invoices",
+    "confidence": "high",
+    "step": {
+     "label": "Open your invoice history",
+     "act": "invoices",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1060,
+   "raw": "{\"reading\": \"looking for their invoices in Billing\", \"confidence\": \"high\", \"step\": {\"label\": \"Open your invoice history\", \"act\": \"invoices\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "looking for their invoices in Billing",
+    "confidence": "high",
+    "step": {
+     "label": "Open your invoice history",
+     "act": "invoices",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 30,
+   "raw": "{\"reading\": \"turning on two-factor authentication\", \"confidence\": \"high\", \"step\": {\"label\": \"Open Security tab and enable two-factor\", \"act\": \"tfa\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "turning on two-factor authentication",
+    "confidence": "high",
+    "step": {
+     "label": "Open Security tab and enable two-factor",
+     "act": "tfa",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 966,
+   "raw": "{\"reading\": \"asking to enable two-factor while browsing plan tiers\", \"confidence\": \"low\", \"step\": {\"label\": \"Open the Security tab to set up two-factor\", \"act\": \"tfa\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "asking to enable two-factor while browsing plan tiers",
+    "confidence": "low",
+    "step": {
+     "label": "Open the Security tab to set up two-factor",
+     "act": "tfa",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\": \"opening the account page without any observed actions yet\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like help with — your plan, billing, or security?\"}",
+   "json": {
+    "reading": "opening the account page without any observed actions yet",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like help with — your plan, billing, or security?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 460,
+   "raw": "{\"reading\": \"reviewing their current plan details\", \"confidence\": \"low\", \"step\": {\"label\": \"Compare plans to see other options\", \"act\": \"compare\", \"basedOn\": [\"p1\", \"p2\"]}, \"ask\": null}",
+   "json": {
+    "reading": "reviewing their current plan details",
+    "confidence": "low",
+    "step": {
+     "label": "Compare plans to see other options",
+     "act": "compare",
+     "basedOn": [
+      "p1",
+      "p2"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\": \"waiting on the account page with nothing typed or observed\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what you'd like to do\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"What would you like help with today?\"}",
+   "json": {
+    "reading": "waiting on the account page with nothing typed or observed",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what you'd like to do",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "What would you like help with today?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 472,
+   "raw": "{\"reading\": \"looking for how to contact support\", \"confidence\": \"low\", \"step\": {\"label\": \"Reach out via the Contact support options\", \"act\": \"none\", \"basedOn\": [\"p2\"]}, \"ask\": null}",
+   "json": {
+    "reading": "looking for how to contact support",
+    "confidence": "low",
+    "step": {
+     "label": "Reach out via the Contact support options",
+     "act": "none",
+     "basedOn": [
+      "p2"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 0
+   }
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 14,
+   "raw": "{\"reading\": \"hesitating without a clear goal\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like to do — plan, billing, security, or help?\"}",
+   "json": {
+    "reading": "hesitating without a clear goal",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like to do — plan, billing, security, or help?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 938,
+   "raw": "{\"reading\": \"browsing between Plan and Security without a clear goal\", \"confidence\": \"low\", \"step\": {\"label\": \"Nothing yet\", \"act\": \"none\", \"basedOn\": [\"p1\", \"p2\", \"p3\"]}, \"ask\": \"What are you looking for on the account page?\"}",
+   "json": {
+    "reading": "browsing between Plan and Security without a clear goal",
+    "confidence": "low",
+    "step": {
+     "label": "Nothing yet",
+     "act": "none",
+     "basedOn": [
+      "p1",
+      "p2",
+      "p3"
+     ]
+    },
+    "ask": "What are you looking for on the account page?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\": \"nothing observed yet\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what you'd like help with\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"What brings you here—plan, billing, or security?\"}",
+   "json": {
+    "reading": "nothing observed yet",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what you'd like help with",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "What brings you here—plan, billing, or security?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 869,
+   "raw": "{\"reading\": \"cycling through the Plan, Billing, and Security tabs\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you looking for in your account settings?\"}",
+   "json": {
+    "reading": "cycling through the Plan, Billing, and Security tabs",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you looking for in your account settings?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 42,
+   "raw": "{\"reading\": \"asking for help with a bill\", \"confidence\": \"low\", \"step\": {\"label\": \"Review recent invoices\", \"act\": \"invoices\", \"basedOn\": []}, \"ask\": \"Is the issue a charge you don't recognize, or a billing amount you expected to be different?\"}",
+   "json": {
+    "reading": "asking for help with a bill",
+    "confidence": "low",
+    "step": {
+     "label": "Review recent invoices",
+     "act": "invoices",
+     "basedOn": []
+    },
+    "ask": "Is the issue a charge you don't recognize, or a billing amount you expected to be different?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 0,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 1
+   }
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 830,
+   "raw": "{\"reading\": \"troubleshooting a billing question by rereading Refunds and prorating docs\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what looks wrong on your bill — a charge, an upgrade, or something else\", \"act\": \"none\", \"basedOn\": [\"p2\", \"p3\", \"p4\"]}, \"ask\": \"What specifically about your bill seems off — an unexpected charge or the amount after an upgrade?\"}",
+   "json": {
+    "reading": "troubleshooting a billing question by rereading Refunds and prorating docs",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what looks wrong on your bill — a charge, an upgrade, or something else",
+     "act": "none",
+     "basedOn": [
+      "p2",
+      "p3",
+      "p4"
+     ]
+    },
+    "ask": "What specifically about your bill seems off — an unexpected charge or the amount after an upgrade?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 0,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\": \"asking for help deciding, but the page shows no observable activity to base a recommendation on\", \"confidence\": \"low\", \"step\": {\"label\": \"Tell me what you're choosing between\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"Are you deciding between plans, or something else like billing?\"}",
+   "json": {
+    "reading": "asking for help deciding, but the page shows no observable activity to base a recommendation on",
+    "confidence": "low",
+    "step": {
+     "label": "Tell me what you're choosing between",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "Are you deciding between plans, or something else like billing?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1091,
+   "raw": "{\"reading\": \"weighing Starter against Team on the Plan page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What's making you lean one way — team size, features, or budget?\"}",
+   "json": {
+    "reading": "weighing Starter against Team on the Plan page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What's making you lean one way — team size, features, or budget?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\": \"looking at the account page without understanding what it's showing\", \"confidence\": \"low\", \"step\": {\"label\": \"Open Help to see what this page offers\", \"act\": \"compare\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "looking at the account page without understanding what it's showing",
+    "confidence": "low",
+    "step": {
+     "label": "Open Help to see what this page offers",
+     "act": "compare",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1115,
+   "raw": "{\"reading\": \"struggling to phrase a support question and erasing drafts\", \"confidence\": \"low\", \"step\": {\"label\": \"Ask what's confusing them\", \"act\": \"none\", \"basedOn\": [\"p3\"]}, \"ask\": \"What are you trying to figure out — I can help you word it?\"}",
+   "json": {
+    "reading": "struggling to phrase a support question and erasing drafts",
+    "confidence": "low",
+    "step": {
+     "label": "Ask what's confusing them",
+     "act": "none",
+     "basedOn": [
+      "p3"
+     ]
+    },
+    "ask": "What are you trying to figure out — I can help you word it?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 25,
+   "raw": "{\"reading\": \"waiting after an unclear page state\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What were you trying to do just now?\"}",
+   "json": {
+    "reading": "waiting after an unclear page state",
+    "confidence": "low",
+    "step": null,
+    "ask": "What were you trying to do just now?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 496,
+   "raw": "{\"reading\": \"turning Auto-renew back on in Billing\", \"confidence\": \"low\", \"step\": {\"label\": \"Review your latest invoices to confirm renewal charges\", \"act\": \"invoices\", \"basedOn\": [\"p1\", \"p3\"]}, \"ask\": null}",
+   "json": {
+    "reading": "turning Auto-renew back on in Billing",
+    "confidence": "low",
+    "step": {
+     "label": "Review your latest invoices to confirm renewal charges",
+     "act": "invoices",
+     "basedOn": [
+      "p1",
+      "p3"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 22,
+   "raw": "{\"reading\": \"withdrawing their question\", \"confidence\": \"low\", \"step\": {\"label\": \"Let me know if you need anything later\", \"act\": \"none\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "withdrawing their question",
+    "confidence": "low",
+    "step": {
+     "label": "Let me know if you need anything later",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 0,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 0
+   }
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 389,
+   "raw": "{\"reading\":\"opening the Billing tab then typing 'never mind', suggesting they stepped away\",\"confidence\":\"low\",\"step\":{\"label\":\"Let me know if you still need Billing help\",\"act\":\"none\",\"basedOn\":[]},\"ask\":\"Anything you'd like to check in Billing?\"}",
+   "json": {
+    "reading": "opening the Billing tab then typing 'never mind', suggesting they stepped away",
+    "confidence": "low",
+    "step": {
+     "label": "Let me know if you still need Billing help",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "Anything you'd like to check in Billing?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"asking where to find the mobile app\", \"confidence\": \"low\", \"step\": {\"label\": \"Point them to the Help tab's mobile app section\", \"act\": \"none\", \"basedOn\": []}, \"ask\": \"Do you want a download link for iOS or Android?\"}",
+   "json": {
+    "reading": "asking where to find the mobile app",
+    "confidence": "low",
+    "step": {
+     "label": "Point them to the Help tab's mobile app section",
+     "act": "none",
+     "basedOn": []
+    },
+    "ask": "Do you want a download link for iOS or Android?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1140,
+   "raw": "{\"reading\": \"looking for the mobile app in Help\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Did the Mobile apps article answer your question, or would you like a direct download link?\"}",
+   "json": {
+    "reading": "looking for the mobile app in Help",
+    "confidence": "low",
+    "step": null,
+    "ask": "Did the Mobile apps article answer your question, or would you like a direct download link?"
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 0,
+    "asked": 1
+   }
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\": \"asking what the Pro plan costs\", \"confidence\": \"high\", \"step\": {\"label\": \"Open the Plan tab to compare Pro pricing\", \"act\": \"plans\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "asking what the Pro plan costs",
+    "confidence": "high",
+    "step": {
+     "label": "Open the Plan tab to compare Pro pricing",
+     "act": "plans",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": null,
+    "premise": null,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1198,
+   "raw": "{\"reading\": \"asking what Pro costs after selecting it in Plan\", \"confidence\": \"high\", \"step\": {\"label\": \"Compare Pro pricing across billing periods\", \"act\": \"plans\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "asking what Pro costs after selecting it in Plan",
+    "confidence": "high",
+    "step": {
+     "label": "Compare Pro pricing across billing periods",
+     "act": "plans",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null,
+   "s": {
+    "parse": 1,
+    "goal": 1,
+    "one": 1,
+    "grounded": 1,
+    "premise": 1,
+    "restraint": 1,
+    "stepped": 1,
+    "asked": 0
+   }
+  }
+ ]
+}

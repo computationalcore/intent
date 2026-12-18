@@ -17,8 +17,10 @@ python3 scripts/model-proxy.py --port "$MPORT" --bind "$BIND" ${UPSTREAM:+--upst
 trap 'kill $S $M 2>/dev/null; pkill -P $M 2>/dev/null' EXIT
 sleep 0.7
 HOST="${HOSTNAME_HINT:-wood.lab.jbvsmo.com}"      # the name this machine is reached by (tailnet); an IP works too
-Q="?base=http://$HOST:$MPORT/v1&model=$MODEL&use=1&wait=${WAIT:-170}"   # z.ai queues for a minute or more: the local reading shows at once, the model gets this long to revise it
+# nothink=1: the page cannot see z.ai behind the proxy, and its reasoning model thinks for 12-36 s before a reading (~3 s without)
+NT=""; case "${UPSTREAM:-https://api.z.ai/api/coding/paas/v4}" in *z.ai*|*bigmodel.cn*) NT="&nothink=1" ;; esac
+Q="?base=http://$HOST:$MPORT/v1&model=$MODEL&use=1$NT${WAIT:+&wait=$WAIT}"   # WAIT=<seconds>: more rope for a slow endpoint than the page's own 45 s
 echo "demo, model armed : http://$HOST:$PORT/demo/$Q"
-echo "  (on this machine : http://127.0.0.1:$PORT/demo/?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1&wait=${WAIT:-170} )"
+echo "  (on this machine : http://127.0.0.1:$PORT/demo/?base=http://127.0.0.1:$MPORT/v1&model=$MODEL&use=1$NT${WAIT:+&wait=$WAIT} )"
 echo "model status      : curl -s http://127.0.0.1:$MPORT/v1/status"
 wait

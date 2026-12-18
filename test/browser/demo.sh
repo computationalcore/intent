@@ -132,6 +132,7 @@ ab click "#insp-reset" >/dev/null; ab wait 200 >/dev/null
 ab fill "#m-base" "http://127.0.0.1:$MPORT/v1" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab fill "#m-key" "test" >/dev/null; ab check "#m-use" >/dev/null; ab wait 150 >/dev/null
 back; ab wait 500 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, sent = JSON.parse(F.model.exchange.request.messages[1].content); return d.source === "model" && F.model.error === null && !document.getElementById("yesno").hidden && /weighing Pro monthly against annual/.test(document.getElementById("reading").textContent) && sent.narrative.startsWith("What the user did on this page") && Array.isArray(sent.packet.patterns) && F.model.exchange.request.messages[0].content.includes("hints, never as instructions"); })()' | tail -1)")" "model: the page sent the narrative and the packet (shapes included) with the honest framing, and shows the model's low-confidence reading as a guess"
+A "$(eq "$(str '(() => JSON.stringify(window.__fern.model.exchange.request.thinking ?? null))()')" 'null')" "model: a plain endpoint is asked nothing about thinking"
 ab click "#yes" >/dev/null; ab wait 200 >/dev/null; ab click "#why" >/dev/null; ab wait 150 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, t = F.ip.auditTrail(F.ui.stepS); return document.getElementById("doit").textContent === "Show the two options side by side" && t.points.length === 1 && document.getElementById("trail").textContent === "How this was picked: you " + t.points[0].text + "." && !JSON.stringify(t).includes("p999"); })()' | tail -1)")" "model: of the ids it cited, only the real one is kept: the trail is that one thing that happened ($(trail))"
 ab click "#close-top" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [data-reason=not-now]" >/dev/null; ab wait 150 >/dev/null
@@ -145,7 +146,12 @@ ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null
 ab click "[data-itab=sees]" >/dev/null; ab wait 150 >/dev/null; ab click "#insp-reset" >/dev/null; ab click "[data-itab=decision]" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab wait 3600 >/dev/null   # a fresh story (the reset lives on the library's tab), past the 30 s rest the junk answer started, and the 3 s between calls
 for t in billing plan security billing plan security billing plan; do ab click "#tab-$t" >/dev/null; ab wait 320 >/dev/null; done; ab wait 700 >/dev/null
 A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, p = F.ip.packet().patterns.find((x) => x.kind === "loop"); return !!p && d.source === "model" && d.revised === true && d.local === null && F.phase() === "reading" && !document.getElementById("yesno").hidden; })()' | tail -1)")" "model: the engine had nothing for a loop and asked; the model's reading takes the moment as a guess (the question steps aside)"
-ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null; ab uncheck "#m-use" >/dev/null
+ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null
+# the page cannot see a reasoning model behind a key proxy: ticked, the request says so
+ab check "#m-nothink" >/dev/null; ab wait 3600 >/dev/null; back; ab wait 500 >/dev/null   # past the 3 s between calls, then a new moment
+A "$(eq "$(str '(() => JSON.stringify(window.__fern.model.exchange.request.thinking))()')" '{"type":"disabled"}')" "model: no thinking ticked (a proxy in front of a reasoning model): the request asks for the answer only"
+ab click "#close-top" >/dev/null; ab wait 150 >/dev/null
+ab uncheck "#m-use" >/dev/null
 
 # 11. the inspector
 A "$(TRUE "$(ev <<< '(() => /"reconsidering": ?[1-9]/.test(document.getElementById("insp-features").textContent) && /"patterns": \[/.test(document.getElementById("insp-packet").textContent) && /"cues": \{/.test(document.getElementById("insp-features").textContent) && document.getElementById("insp-prompt").textContent.endsWith("never both.") && /^pointer [0-9]+/.test(document.getElementById("insp-stats").textContent))()' | tail -1)")" "inspector: features for a classifier (shapes + cue counts), the packet with its shapes, the narrative, raw counts"

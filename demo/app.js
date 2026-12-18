@@ -186,10 +186,13 @@ const ui = { phase: "quiet", decision: null, readingS: null, stepS: null, others
 const model = { base: "", model: "", key: "", use: false, error: null, calls: 0, exchange: null, busy: false, lastAt: 0, until: 0 };
 let offerSeq = 0;                                       // readings without a stable id (their words, a model's) get a fresh one each time
 const consumed = new Set();                           // stated points already acted on (a statement is read once)
-const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values(TIERS).map((t) => t.name), period: () => state.period, tfa: () => state.tfa, autoRenew: () => state.autoRenew, settled: (id) => settled.has(id), consumed: (id) => consumed.has(id) };
+const offered = new Set();                            // the engine's named readings already put on the table, answered or not: one never offered comes first
+const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values(TIERS).map((t) => t.name), period: () => state.period, tfa: () => state.tfa, autoRenew: () => state.autoRenew, settled: (id) => settled.has(id), consumed: (id) => consumed.has(id), offered: (id) => offered.has(id) };
 /** The person confirmed a reading: their word now, and not a new request. */
 function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) consumed.add(p.id); return p; }
 const isLive = (s) => s && !settled.has(s.id);
+/** What is on the table leaves without an answer (the model replaced it, the person moved on): never a dismissal in the story, and the next Escape reaches only what is really there. */
+function offTable() { for (const s of [ui.stepS, ui.readingS]) if (isLive(s)) ip.withdraw(s); ui.stepS = null; ui.readingS = null; }
 
 const MODEL = { minGapMs: 3000, backoffMs: 30000, waitMs: 45000 };   // one call at a time, never a burst, a rest after a failure, never a long wait
 /** The local reading, at once. */
@@ -225,7 +228,9 @@ function applyModel(d, seq) {
   if (!live && !asked && ui.phase !== "quiet") return;          // a list of maybes or an open line: the person is mid-answer
   if (d.reading && live && local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
   if (!d.reading) { ui.decision = { ...(local || {}), modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }
-  ui.decision = { ...d, revised: true, local: live && local ? { reading: local.reading, step: local.step && local.step.label } : null };
+  const had = live && local ? { reading: local.reading, step: local.step && local.step.label } : null;
+  offTable();                                                                  // the local reading and step it replaces were never answered
+  ui.decision = { ...d, revised: true, local: had };
   ui.readingS = ip.propose({ id: "reading:model" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
   if (!ui.readingS) return;
   ui.stepS = null; askedLoop = false;
@@ -233,12 +238,12 @@ function applyModel(d, seq) {
   renderInspector();
 }
 
-function quiet() { ui.answered = true; ui.phase = "quiet"; ui.readingS = null; ui.stepS = null; $("#card").hidden = true; setWhy(false); renderAssistant(); }
+function quiet() { ui.answered = true; offTable(); ui.phase = "quiet"; $("#card").hidden = true; setWhy(false); renderAssistant(); }
 /** The fallback: the person wants to say it themselves. Proposals on the table are left unanswered, not rejected. */
 function clarify(focus = true) { ui.phase = "clarify"; setWhy(false); renderAssistant(); if (focus) $("#say-input").focus(); }
 let askedLoop = false;                                  // "not finding it?" is asked once per circle, and a reading outranks it
 function askInstead(text) {
-  ui.phase = "ask"; ui.readingS = null; ui.stepS = null;
+  ui.phase = "ask"; offTable();
   if (text === undefined) askedLoop = false;
   $("#ask").textContent = text || "Not reading this right. What do you need?";
   renderAssistant();
@@ -252,6 +257,7 @@ function offer(d) {
   const fresh = !d.id || d.stated || d.source === "model";   // not one of the engine's named readings: never "answered before"
   ui.readingS = ip.propose({ id: d.id && !fresh ? "reading:" + d.id : "reading:" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
   if (!ui.readingS) return;                              // this reading was answered before: never again
+  if (d.id && !fresh) offered.add("reading:" + d.id);
   ui.phase = d.confidence === "low" ? "reading" : "step";
   ui.stepS = null;
   if (ui.phase === "step" && d.step) showStep(d.step);
@@ -312,7 +318,7 @@ ip.on("resolve", ({ id, outcome }) => {
   if (isStep && outcome === "rejected" && isLive(ui.readingS)) ip.reject(ui.readingS);   // a dismissed step settles its reading too
   if (isStep && outcome === "rejected" || (isReading && ui.phase === "reading" && outcome === "rejected")) quiet();   // Esc, No, a dismissal: the card leaves
 });
-ip.on("clear", () => { settled.clear(); consumed.clear(); ui.wrongStreak = 0; ui.cooldown = false; lastOff = null; askedLoop = false; quiet(); });
+ip.on("clear", () => { settled.clear(); consumed.clear(); offered.clear(); ui.wrongStreak = 0; ui.cooldown = false; lastOff = null; askedLoop = false; quiet(); });
 
 $("#yes").addEventListener("click", () => {
   const s = ui.readingS;
@@ -375,7 +381,7 @@ $("#say").addEventListener("submit", (e) => {
   const text = $("#say-input").value.trim();
   if (!text) return;
   $("#say-input").value = "";
-  if (ui.phase !== "quiet" && isLive(ui.stepS)) ip.reject(ui.stepS);      // they spoke instead: what was on the table is moot
+  if (ui.phase !== "quiet") offTable();                                  // they spoke instead: what was on the table is moot, not dismissed
   const p = ip.record("stated", { label: text });
   ui.wrongStreak = 0; ui.cooldown = false; ui.answered = false;
   const seq = ++decideSeq;
@@ -391,6 +397,7 @@ for (const b of $$("[data-itab]")) b.addEventListener("click", () => {
 });
 $("#model-form").addEventListener("input", () => {
   model.base = $("#m-base").value.trim(); model.model = $("#m-model").value.trim(); model.key = $("#m-key").value.trim();
+  model.noThinking = $("#m-nothink").checked ? true : undefined;   // ticked: never think (a proxy in front of a reasoning model); unticked: the base URL decides
 });
 $("#m-use").addEventListener("change", (e) => { model.use = e.target.checked; model.error = null; renderInspector(); });
 $("#model-form").addEventListener("submit", (e) => e.preventDefault());
@@ -422,8 +429,8 @@ renderAll();
 $("#insp").open = matchMedia("(min-width: 1100px)").matches;
 {                                                      // a model can be armed from the URL (a local proxy holds the key): never the key itself
   const q = new URLSearchParams(location.search);
-  if (q.get("base")) { $("#m-base").value = q.get("base"); $("#m-model").value = q.get("model") || ""; $("#m-use").checked = q.get("use") === "1"; $("#model-form").dispatchEvent(new Event("input")); model.use = q.get("use") === "1"; }
-  if (+q.get("wait") > 0) MODEL.waitMs = +q.get("wait") * 1000;   // a slow endpoint may be given more rope (tests)
+  if (q.get("base")) { $("#m-base").value = q.get("base"); $("#m-model").value = q.get("model") || ""; $("#m-use").checked = q.get("use") === "1"; if (q.get("nothink") === "1") $("#m-nothink").checked = true; $("#model-form").dispatchEvent(new Event("input")); model.use = q.get("use") === "1"; }
+  if (+q.get("wait") > 0) MODEL.waitMs = +q.get("wait") * 1000;   // a slow endpoint may be given more rope (tests); the page's own cap is 45 s
 }
 for (const ev of ["point", "cue", "resolve", "retract", "clear"]) ip.on(ev, renderInspector);
 setInterval(renderInspector, 400);

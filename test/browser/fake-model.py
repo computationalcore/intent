@@ -8,6 +8,9 @@ name picks the behaviour:
     fake        a low-confidence reading with a step citing the first real id and one bogus id
     fake-bogus  a step citing only ids that do not exist (the trail must come out empty)
     fake-junk   prose without JSON (the page must fall back to its local engine)
+
+A request with "stream": true is answered as an event stream (delta.content chunks, then [DONE]), the way real
+endpoints do; otherwise as one JSON body.
 """
 import json
 import sys
@@ -22,7 +25,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, status, body=None, ctype="application/json"):
-        data = (json.dumps(body) if body is not None else "").encode()
+        data = body if isinstance(body, bytes) else (json.dumps(body) if body is not None else "").encode()
         self.send_response(status)
         for k, v in CORS.items():
             self.send_header(k, v)
@@ -51,6 +54,13 @@ class Handler(BaseHTTPRequestHandler):
         else:
             content = json.dumps({"reading": "weighing Pro monthly against annual", "confidence": "low",
                                   "step": {"label": "Show the two options side by side", "act": "compare", "basedOn": [first, "p999"]}, "ask": None})
+        if req.get("stream"):                      # the way the page asks: data: chunks with delta.content, then [DONE]
+            third = max(1, len(content) // 3)
+            pieces = [content[:third], content[third:2 * third], content[2 * third:]]
+            chunks = "".join("data: " + json.dumps({"id": "fake", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]}) + "\n\n" for piece in pieces)
+            chunks += "data: " + json.dumps({"id": "fake", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}) + "\n\ndata: [DONE]\n\n"
+            self._send(200, chunks.encode(), "text/event-stream")
+            return
         self._send(200, {"id": "fake", "object": "chat.completion", "model": model,
                          "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}]})
 

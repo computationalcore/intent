@@ -72,6 +72,10 @@ export function localDecide(pkt, product) {
   if (weighing && evidence(weighing).length && evidence(weighing).every((p) => tiers.has(p.label))) add("plans", "comparing the plans", { label: STEPS.plans.label, act: "plans" }, weighing.support);
 
   for (const r of pats.filter((x) => x.kind === "rereading" && !["Refunds", "Two-factor recovery"].includes(x.label))) add("reread:" + r.label, `re-reading ${r.label}`, null, r.support);   // last: a reading with no step
+  // A reading never put on the table comes before one already offered and left unanswered (a model's reading
+  // replaced it, say); the order above stays otherwise. Before, a replaced reading came back at every moment
+  // that still held its old shape.
+  if (product.offered) list.sort((a, b) => product.offered("reading:" + a.id) - product.offered("reading:" + b.id));
   const primary = list[0] || null;
   const loop = pat("loop");
   const ask = !primary && loop ? "Not finding it? What are you looking for?" : null;
@@ -93,10 +97,31 @@ export function parseJSON(text) {
   try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
 }
 
-/** Any OpenAI-compatible chat endpoint. The key lives in the caller's memory only. */
+/** Read a chat completion the endpoint's way: a stream of `data:` chunks (delta.content) or one JSON body. */
+export async function readCompletion(res) {
+  if (!res.body || /json/i.test(res.headers.get("content-type") || "")) {
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content ?? "";
+  }
+  const text = await new Response(res.body).text();
+  let out = "";
+  for (const line of text.split("\n")) {
+    const s = line.trim();
+    if (!s.startsWith("data:")) continue;
+    const payload = s.slice(5).trim();
+    if (payload === "[DONE]") continue;
+    try { const j = JSON.parse(payload); out += j.choices?.[0]?.delta?.content ?? j.choices?.[0]?.message?.content ?? ""; } catch { /* a keep-alive comment or a partial line */ }
+  }
+  return out;
+}
+
+/** Any OpenAI-compatible chat endpoint, asked streamed (the answer starts arriving while it is written; either form is read).
+ *  The key lives in the caller's memory only. */
 export async function modelDecide(pkt, narrative, cfg, fetchImpl = globalThis.fetch) {
-  const noThinking = /z\.ai|bigmodel\.cn/i.test(cfg.base) ? { thinking: { type: "disabled" } } : {};   // z.ai reasoning models: a reading must not think for a minute
-  const body = { model: cfg.model, temperature: 0, ...noThinking, messages: [
+  // A reasoning model thinks for 10-30 s before a reading (measured on z.ai: 12-36 s against ~3 s). The page cannot see
+  // z.ai behind a key proxy, so `noThinking: true` says it for the proxy (demo/try.sh arms the page with it).
+  const noThinking = cfg.noThinking === true || /z\.ai|bigmodel\.cn/i.test(cfg.base) ? { thinking: { type: "disabled" } } : {};
+  const body = { model: cfg.model, temperature: 0, stream: cfg.stream !== false, ...noThinking, messages: [
     { role: "system", content: SYSTEM },
     { role: "user", content: JSON.stringify({ narrative, packet: pkt }) },
   ] };
@@ -104,8 +129,7 @@ export async function modelDecide(pkt, narrative, cfg, fetchImpl = globalThis.fe
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error("model: HTTP " + res.status);
-  const data = await res.json();
-  const raw = data.choices?.[0]?.message?.content ?? "";
+  const raw = await readCompletion(res);
   const json = parseJSON(raw);
   if (!json || typeof json.reading !== "string" || !json.reading.trim()) throw new Error("model: no JSON reading in the answer");
   const step = json.step && typeof json.step.label === "string"

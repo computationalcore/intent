@@ -44,6 +44,7 @@ export const CUES = Object.freeze(["hesitation", "correction", "erased", "backtr
 
 /** How much each built-in kind is worth when the packet is full or over budget. */
 export const WEIGHT = Object.freeze(Object.fromEntries(Object.entries(KIND_DEFS).map(([k, d]) => [k, d.weight])));
+const LIGHT = 3;        // the heaviest fact a shape's support may push out of a full packet (a navigation, a reading); changes, selections and their words stay
 
 const GROUP_PHRASES = Object.fromEntries(Object.entries(KIND_DEFS).filter(([, d]) => d.group).map(([k, d]) => ["group:" + k, d.group]));
 
@@ -265,10 +266,9 @@ export function createCore(options = {}) {
     if (missing.length) {
       const keep = new Set(list.map((p) => p.id));
       for (const m of missing) {
-        const mw = weightOf(m.kind);
         while (list.length >= o.maxPoints) {                 // it may displace only light, uncited facts (never a change, a reading, a navigation)
           let worst = -1;
-          for (let i = 0; i < list.length; i++) if (!supported.has(list[i].id) && weightOf(list[i].kind) <= Math.max(mw, 2) && (worst < 0 || lower(list[i], list[worst]))) worst = i;
+          for (let i = 0; i < list.length; i++) if (!supported.has(list[i].id) && weightOf(list[i].kind) <= LIGHT && (worst < 0 || lower(list[i], list[worst]))) worst = i;   // light only: a navigation, a reading, a click; never a change (4), a selection (5) or their words (6), whatever the returning point weighs
           if (worst < 0) break;
           list.splice(worst, 1);
         }
@@ -485,6 +485,17 @@ export function createCore(options = {}) {
     return null;
   }
 
+  /** Take a live proposal off the table without an answer: the product replaced it (a model's reading took the
+   *  moment) or moved on. It leaves the story with no outcome (never "they dismissed it"), and its id may be
+   *  proposed again. A settled proposal stays as it is. */
+  function withdraw(ref) {
+    const id = typeof ref === "object" && ref ? ref.id : ref;
+    const s = suggestions.get(String(id));
+    if (!s || s.outcome) return false;
+    suggestions.delete(s.id); snapshots.delete(s.id); order.splice(order.indexOf(s), 1);
+    return true;
+  }
+
   /** Points a suggestion drew on, as fresh public objects: kind, label, context, detail, text. */
   function auditTrail(ref) {
     const id = typeof ref === "object" && ref ? ref.id : ref;
@@ -532,7 +543,7 @@ export function createCore(options = {}) {
 
   return {
     record, addCue, clearCue, readiness, shouldSuggest, packet, prompt, narrative, narrativeOf, patterns, features, phrase, groupPhrase,
-    propose, reject, accept, escape, retract, auditTrail, explain, clear,
+    propose, reject, accept, withdraw, escape, retract, auditTrail, explain, clear,
     bump, stats,
     setLastPointer: (t) => { if (t) lastPointer = String(t); },
     kinds: Object.freeze(Object.keys(defs)),

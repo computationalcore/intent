@@ -31,6 +31,7 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `auditTrail(handleOrId)` | `{ points: [{ kind, label, context?, detail?, text }], total }` | rendering the trail yourself |
 | `readiness()` / `shouldSuggest()` | `{ ready, cues, score }` / boolean | *when* to suggest |
 | `reject(ref, reason?)` / `accept(ref)` | boolean | the user's answer, as data. Reasons `not-now`, `wrong`, `accidental` get canonical wording; `accidental` also takes the suggestion's premises out of the story (`retract`s its `basedOn`) |
+| `withdraw(ref)` | boolean | the suggestion left the table **without** an answer (a better reading replaced it, the user moved on): it leaves the story with no outcome and its id is free again. A settled one stays as it is |
 | `sanitizeProposal(output, packet)` | `{ id, label, basedOn? }` or `null` | what a model may hand back: `basedOn` keeps only ids that exist in the packet, so a model can never invent a trail |
 | `retract(pointId \| kind, fields)` | the point taken back, or `null` | the user undid something (unpinned a city): it leaves the trail |
 | `record(kind, { label, context?, detail? })` | the point (`{ id, kind, label, context?, detail? }`) | your own signals |
@@ -60,7 +61,9 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 Same kind + label + context merge into one point. The packet keeps the 12 most telling
 ones (`maxPoints`), with one rule on top: **what a shape rests on is relevant by
 definition**, so a point a pattern cites comes back into the packet even when the cap had
-evicted it (the least telling point no shape cites makes room). `prompt()` drops the least
+evicted it. It makes room only among light facts no shape cites (a navigation, a reading, a
+click); never among changes, selections or the person's own words, whatever the returning
+point weighs. What the cap keeps out is still told in `patterns[].evidence`. `prompt()` drops the least
 telling items first until it fits `budgetChars` (600 ≈ 150 tokens): light points, then
 shapes by strength, then heavy points; the answers and the framing stay. Points expire
 after `windowMs` (2 min); rejections never do.
@@ -139,6 +142,10 @@ A live id proposed again refreshes label and basis, so a plan that changes as th
 acts stays explainable. `reject()` / `accept()` / the Escape key settle it; a settled id
 can never be proposed again in this tab. Rejections ride along in the packet as
 `resolved[]` ("dismissed “X”") so the model does not offer it twice.
+
+`withdraw()` is for a suggestion that left without an answer: the product replaced it with
+a better reading, or the person moved on. It is not a dismissal (nothing enters
+`resolved[]`), and its id may be proposed again.
 
 The product often knows a negative without having proposed anything (the user ruled a
 city out, closed a tip another system showed). `reject({ id, label }, reason)` records it

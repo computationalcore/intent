@@ -12,11 +12,26 @@ import argparse
 import ipaddress
 import json
 import os
+import socket
 import sys
 import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# IPv4 first. This box resolves api.z.ai to IPv6 addresses it cannot reach, and urllib tries every
+# address in turn until the timeout before it falls back to IPv4: one timeout per unreachable
+# address (two on 2026-12-18, six the day before) was the 80-280 s every call seemed to take,
+# which looked like a slow endpoint. curl and Node reach IPv4 in under half a second. Same here:
+# IPv4 first, IPv6 only if IPv4 fails.
+_getaddrinfo = socket.getaddrinfo
+
+
+def _ipv4_first(host, *args, **kwargs):
+    return sorted(_getaddrinfo(host, *args, **kwargs), key=lambda info: 0 if info[0] == socket.AF_INET else 1)
+
+
+socket.getaddrinfo = _ipv4_first
 
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization"}
@@ -78,24 +93,24 @@ class Handler(BaseHTTPRequestHandler):
         req = urllib.request.Request(self.upstream.rstrip("/") + "/chat/completions", data=body,
                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key}, method="POST")
         t0 = time.time()
+        ctype = "application/json"
         try:
             with urllib.request.urlopen(req, timeout=args.timeout) as res:
-                status, data = res.status, res.read()
+                status, ctype, data = res.status, res.headers.get("Content-Type", "application/json"), res.read()
         except urllib.error.HTTPError as e:
-            status, data = e.code, e.read()
+            status, ctype, data = e.code, e.headers.get("Content-Type", "application/json"), e.read()
         except Exception as e:  # noqa: BLE001
             status, data = 502, json.dumps({"error": "proxy: " + type(e).__name__}).encode()
         ms = int((time.time() - t0) * 1000)
         self.hits.append((status, ms))
-        sys.stderr.write(f"model-proxy: {status} {ms} ms\n")
-        self._send(status, data)
-
+        sys.stderr.write(f"model-proxy: {status} {ms} ms\n")   # the upstream's content type travels with the body (a stream stays a stream)
+        self._send(status, data, ctype)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8769)
     ap.add_argument("--bind", default="127.0.0.1")
-    ap.add_argument("--timeout", type=int, default=200)   # slow endpoints queue for minutes before the first byte   # another device on a private network needs the LAN/tailnet address here
+    ap.add_argument("--timeout", type=int, default=60)   # connect + read, per call; a reading lands in ~3 s, a thinking one in 12-36 s (the minutes were IPv6, see above)
     ap.add_argument("--upstream", default="https://api.z.ai/api/coding/paas/v4")   # the coding-plan endpoint pi itself uses; the pay-as-you-go one is /api/paas/v4
     ap.add_argument("--key-file", default="~/.pi/agent/auth.json")
     ap.add_argument("--key-path", default="zai.key")

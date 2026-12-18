@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { TASKS, play } from "./tasks.mjs";
-import { ACTS, STEPS, matchStep, parseJSON } from "../demo/engine.js";
+import { ACTS, STEPS, matchStep, parseJSON, readCompletion } from "../demo/engine.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = createRequire(import.meta.url)("../package.json").version;
@@ -51,10 +51,11 @@ export function stubAnswer(task, arm, pkt) {
   };
 }
 
-/** One chat completion from any OpenAI-compatible endpoint. `retries` retries; `extra` goes into the request body
+/** One chat completion from any OpenAI-compatible endpoint, streamed by default (`stream: false` for one JSON body;
+ *  both are as fast on z.ai once the proxy reaches IPv4 first). `retries` retries; `extra` goes into the request body
  *  (z.ai's reasoning models: { thinking: { type: "disabled" } }, as the demo sends). The answer text comes back raw. */
-export async function ask(base, key, model, messages, { retries = 2, extra = {}, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  const body = JSON.stringify({ model, temperature: 0, ...extra, messages });
+export async function ask(base, key, model, messages, { retries = 2, extra = {}, stream = true, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const body = JSON.stringify({ model, temperature: 0, stream, ...extra, messages });
   let last = "";
   for (let i = 0; i <= retries; i++) {
     try {
@@ -62,8 +63,7 @@ export async function ask(base, key, model, messages, { retries = 2, extra = {},
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body,
       });
       if (res.ok) {
-        const data = await res.json();
-        const raw = data.choices?.[0]?.message?.content ?? "";
+        const raw = await readCompletion(res);
         return { raw, json: parseJSON(raw), error: null };
       }
       last = "HTTP " + res.status + (i < retries ? " (retrying)" : "");

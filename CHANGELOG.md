@@ -17,6 +17,30 @@
   the model could answer) and prints what the model was sent and what it did.
 - eval: `--no-thinking` (z.ai), `--retries N`, and the raw file is written after every answer, so
   a run cut short keeps what it got.
+- `withdraw(ref)`: a live proposal taken off the table without an answer (the product replaced it
+  with a better reading, or the person moved on) leaves the story with no outcome, never "they
+  dismissed it", and its id may be proposed again. A settled proposal stays as it is.
+- Relevance rule tightened: what a shape rests on still comes back into a full packet, but only by
+  displacing a light fact (a navigation, a reading, a click: weight 3 or less), never a change, a
+  selection or the person's own words, whatever the returning point weighs. What the cap keeps out
+  is still told through `packet().patterns[].evidence`.
+- demo: the reading and the step a model's answer replaces are withdrawn, not dismissed, so the
+  story no longer says "They dismissed X" for a reading the person never answered. Same when they
+  type instead, when the card goes quiet and when the engine asks instead.
+- demo: the local engine offers a reading **never put on the table** before one already offered and
+  left unanswered (a model's reading replaced it); otherwise its order stands. Before, a replaced reading
+  came back at every moment that still held its old shape.
+- model answers are requested streamed and read as `data:` chunks or as one JSON body
+  (`readCompletion(response)` in `demo/engine.js`, used by the eval too).
+- demo: `nothink=1` in the URL, or the *No thinking* box in the inspector, asks a reasoning model behind a
+  key proxy for the answer only (`noThinking: true`): the page cannot see z.ai behind the proxy, and
+  thinking cost 12–36 s per reading against ~3 s without. `demo/try.sh` arms the page with it and no
+  longer waits 170 s by default (the page's own 45 s cap).
+- `scripts/model-proxy.py` connects IPv4 first: this box resolves `api.z.ai` to IPv6 addresses it
+  cannot reach, and trying each in turn until the timeout was the minutes every call seemed to
+  take. Default `--timeout` is 60 s; the upstream's content type travels with the body.
+- `test/browser/model-check.sh` prints each moment's record base64-encoded (the eval output lost
+  the backslashes of the raw answer).
 
 ## 0.3.0 (2026-12-16)
 

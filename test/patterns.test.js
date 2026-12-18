@@ -248,6 +248,32 @@ test("relevance: a supported point displaces only something no heavier; an impor
   assert.deepEqual(c2.packet().points.filter((p) => p.kind === "considered").length, 2, "it can displace clicks");
 });
 
+test("relevance: a shape's support displaces only light facts, never a change; what the cap keeps out is still told through the evidence (the cap's comment, made true)", () => {
+  const { core, at } = setup({ maxPoints: 6 });
+  core.record("navigated", { label: "Plan", context: "Account" });
+  core.record("changed", { label: "Plan tier", detail: "chose Pro" });        // done in Plan: what the return will rest on
+  core.record("navigated", { label: "Billing", context: "Account" });
+  for (let i = 0; i < 6; i++) core.record("changed", { label: "Option " + i, detail: "set Option " + i });   // a full packet of changes: the cap drops both visits and the Pro choice
+  at(4000, () => core.record("navigated", { label: "Plan", context: "Account" }));   // back to where the change was made: reconsidering rests on it
+  const pkt = core.packet();
+  const shape = pkt.patterns.find((p) => p.kind === "reconsidering");
+  assert.ok(shape, "the shape is there, whatever the cap keeps");
+  assert.deepEqual(pkt.points.filter((p) => p.kind === "changed").map((p) => p.detail), ["set Option 0", "set Option 1", "set Option 2", "set Option 3", "set Option 4", "set Option 5"], "no change made room for it: a shape's support displaces only light facts");
+  assert.ok(shape.evidence.some((p) => p.detail === "chose Pro"), "and the change it rests on is told through its evidence");
+  const { core: c2, at: at2 } = setup({ maxPoints: 6 });
+  const first = c2.record("navigated", { label: "Plan", context: "Account" });
+  const compare = c2.record("clicked", { label: "Compare plans", context: "Plan" });   // done in Plan, light: the first thing the cap drops
+  c2.record("navigated", { label: "Billing", context: "Account" });
+  for (let i = 0; i < 4; i++) c2.record("changed", { label: "Option " + i, detail: "set Option " + i });
+  c2.record("navigated", { label: "Help", context: "Account" });                      // a light fact no shape cites
+  at2(4000, () => c2.record("navigated", { label: "Plan", context: "Account" }));
+  const q = c2.packet();
+  assert.ok(q.points.some((p) => p.id === first.id), "with a light fact to displace, the first visit the shape rests on comes back");
+  assert.ok(!q.points.some((p) => p.label === "Help"), "...and the visit no shape cites made room");
+  assert.ok(q.points.filter((p) => p.kind === "changed").length === 4, "never a change");
+  assert.ok(q.patterns[0].evidence.some((p) => p.id === compare.id), "the click that could not come back is still told through the evidence");
+});
+
 test("relevance: a point a shape rests on survives the packet's cap (hover rests in a full packet)", () => {
   const { core } = setup({ maxPoints: 6 });
   core.record("navigated", { label: "Plan", context: "Account" });
