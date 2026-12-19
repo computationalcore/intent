@@ -10,10 +10,10 @@
  *   - it speaks only when the library says the moment is welcome (a cue, off autopilot);
  *   - what it says is a guess, shown as one ("Looks like you're …"), confirmed or corrected with one tap;
  *   - after two wrong guesses it stops guessing and asks;
- *   - their own words outrank everything observed;
+ *   - their own words outrank everything observed, the model included;
  *   - every next step can explain itself, and a dismissal says why: not now, wrong, or wasn't on purpose. */
 import intent from "../src/index.js";
-import { localDecide, modelDecide, STEPS } from "./engine.js";
+import { localDecide, modelDecide, modelVerdict, STEPS } from "./engine.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -198,11 +198,12 @@ const MODEL = { minGapMs: 3000, backoffMs: 30000, waitMs: 45000 };   // one call
 /** The local reading, at once. */
 function decideLocal() { return localDecide(ip.packet(), product); }
 /** The model's reading, whenever it lands: a slow endpoint must not hold the moment hostage. */
-let decideSeq = 0;
+let decideSeq = 0;                                       // the current moment: every cue and every statement starts one
+let callSeq = 0;                                        // the moment the last model call was made for: an answer lands unless a NEWER CALL was made (a newer moment that got no call, the line being busy, does not cancel it)
 async function decideModel(seq) {
   const pkt = ip.packet(), narrative = ip.narrative();
   if (!(model.use && model.base && model.model) || model.busy || Date.now() < model.until) return null;   // one call at a time; a rest after a failure (the rest is an absolute time: compared with the clock, not with the time since the last call)
-  model.busy = true; model.lastAt = Date.now(); model.calls++;
+  model.busy = true; model.lastAt = Date.now(); model.calls++; callSeq = seq;
   renderInspector();
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), MODEL.waitMs);
   const t0 = Date.now();
@@ -219,16 +220,23 @@ async function decideModel(seq) {
     return null;
   } finally { model.busy = false; renderInspector(); }
 }
-/** Replace what is on the table with the model's reading, while the same moment is still open: a card up and unanswered,
- *  the engine's own question when it had nothing, or nothing at all yet (the engine had no reading: the model's opens the moment). */
+/** Replace what is on the table with the model's reading, while the moment is still open: a card up and unanswered,
+ *  the engine's own question when it had nothing, or nothing at all yet (the engine had no reading: the model's opens the moment).
+ *  When the engine has nothing, every point under the same live cue opens a newer moment, and a newer moment gets no call
+ *  while the line is busy: the answer in flight is for that cue all the same, so it lands (measured 2026-12-19: before this
+ *  rule, 3 of 3 such moments showed nothing at all).
+ *  Never their own words: a statement keeps its reading (engine.modelVerdict). */
 function applyModel(d, seq) {
-  if (!d || seq !== decideSeq || ui.answered) return;
+  if (!d || seq !== callSeq || ui.answered) return;     // a newer call was made, or the person answered: this answer is late
   const local = ui.decision, live = isLive(ui.readingS);
   const asked = ui.phase === "ask" && local && !local.reading;   // the engine had nothing and asked: its question steps aside
   if (!live && !asked && ui.phase !== "quiet") return;          // a list of maybes or an open line: the person is mid-answer
-  if (d.reading && live && local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
   if (!d.reading) { ui.decision = { ...(local || {}), modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }
-  const had = live && local ? { reading: local.reading, step: local.step && local.step.label } : null;
+  const verdict = live ? modelVerdict(local, d) : "revise";
+  if (verdict === "agree") { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
+  if (verdict === "keep") { ui.decision = { ...local, modelSays: "kept out: their words are on the table (it read: " + d.reading + (d.ask ? "; asked: " + d.ask : "") + ")" }; renderInspector(); return; }
+  if (verdict === "step") { ui.decision = { ...local, step: d.step, modelSays: "added a step to their words" }; showStep(d.step); return; }   // the step is the model's; the reading stays theirs
+  const had = live && local ? { id: local.id, reading: local.reading, step: local.step && local.step.label } : null;
   offTable();                                                                  // the local reading and step it replaces were never answered
   ui.decision = { ...d, revised: true, local: had };
   ui.readingS = ip.propose({ id: "reading:model" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
@@ -315,6 +323,8 @@ ip.on("retract", () => { if (ui.stepS && !ui.stepS.basedOn.length) quiet(); }); 
 ip.on("resolve", ({ id, outcome }) => {
   settled.add(id); ui.cooldown = true; ui.answered = true;           // the person answered this moment
   const isStep = ui.stepS && ui.stepS.id === id, isReading = ui.readingS && ui.readingS.id === id;
+  const replaced = ui.decision && ui.decision.revised && ui.decision.local;   // this reading had taken the place of the engine's own
+  if (isReading && replaced && replaced.id) settled.add("reading:" + replaced.id);   // the moment is answered, so that reading is too: never again in this tab
   if (isStep && outcome === "rejected" && isLive(ui.readingS)) ip.reject(ui.readingS);   // a dismissed step settles its reading too
   if (isStep && outcome === "rejected" || (isReading && ui.phase === "reading" && outcome === "rejected")) quiet();   // Esc, No, a dismissal: the card leaves
 });
@@ -383,6 +393,7 @@ $("#say").addEventListener("submit", (e) => {
   $("#say-input").value = "";
   if (ui.phase !== "quiet") offTable();                                  // they spoke instead: what was on the table is moot, not dismissed
   const p = ip.record("stated", { label: text });
+  if (p) consumed.delete(p.id);                                    // said again = said now: the library merges identical words into one point, whose first reading was consumed
   ui.wrongStreak = 0; ui.cooldown = false; ui.answered = false;
   const seq = ++decideSeq;
   const d = decideLocal();

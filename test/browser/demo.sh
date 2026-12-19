@@ -142,6 +142,10 @@ ab click "#close-top" >/dev/null; ab wait 150 >/dev/null; ab click "#reasons [da
 ab fill "#m-model" "fake-junk" >/dev/null; back; ab wait 500 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__fern.ui.decision.source === "local" && /no JSON reading/.test(window.__fern.model.error) && /ERROR/.test(document.getElementById("insp-decision").textContent))()' | tail -1)")" "model answering prose: the local engine takes over and the inspector says why"
 ab press Escape >/dev/null; ab wait 150 >/dev/null; ab press Escape >/dev/null
+# the engine's reading a model's answer replaced is answered with it: it never comes back in this tab (checked with the model off)
+ab uncheck "#m-use" >/dev/null; back; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision; return d.source === "local" && !d.reading && document.getElementById("reading").hidden; })()' | tail -1)")" "model: the local reading the model's answer replaced was answered with that card: the engine has nothing to offer at the next moment, so it asks instead of bringing it back ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.reading, document.getElementById("ask").textContent, F.ip.packet().resolved.filter((r) => /weighing/.test(r.label)).map((r) => r.label + ":" + r.outcome)])'))"
+ab check "#m-use" >/dev/null
 # the engine's own question steps aside for the model's reading: a loop with nothing else to go on, the fake model answers
 ab click "[data-itab=sees]" >/dev/null; ab wait 150 >/dev/null; ab click "#insp-reset" >/dev/null; ab click "[data-itab=decision]" >/dev/null; ab fill "#m-model" "fake" >/dev/null; ab wait 3600 >/dev/null   # a fresh story (the reset lives on the library's tab), past the 30 s rest the junk answer started, and the 3 s between calls
 for t in billing plan security billing plan security billing plan; do ab click "#tab-$t" >/dev/null; ab wait 320 >/dev/null; done; ab wait 700 >/dev/null
@@ -171,7 +175,47 @@ ab screenshot "$SHOTS/phone.png" >/dev/null
 ab click "#insp summary" >/dev/null; ab wait 200 >/dev/null; ab scrollintoview "#insp-packet" >/dev/null
 A "$(TRUE "$(ev <<< '(() => document.getElementById("insp").open && document.documentElement.scrollWidth <= 390)()' | tail -1)")" "phone: the inspector opens under the product without overflow"
 
-# 14. console
+# 14. their words outrank the model: a statement keeps its reading and the step their words picked, whatever the model
+# answers. Last, and driven through the page's own handlers (the form's submit, the library's Esc, the button's click):
+# in the full run agent-browser 0.43.0's real input stopped reaching the page after this block, intermittently (a fresh
+# page with the same steps stays fine; cause not found, 2026-12-19), and nothing that needs a real key or click may
+# follow it. The real keys and clicks for these paths are in sections 5-10 above.
+# the phone reload took the page's download stub with it: back in place (a comment inside the JS would break it)
+ev <<'JS' >/dev/null
+(() => { window.__fern.hooks.save = (text, name) => { (window.__downloads ??= []).push([name, text.length]); }; })()
+JS
+arm() { ev <<< "(() => { const m = window.__fern.model; for (const [id, v] of [['m-base', 'http://127.0.0.1:$MPORT/v1'], ['m-model', 'fake'], ['m-key', 'test']]) document.getElementById(id).value = v; Object.assign(m, { base: 'http://127.0.0.1:$MPORT/v1', model: 'fake', key: 'test', use: true, error: null, until: 0 }); })()" >/dev/null; }   # the fake endpoint: the inspector's fields and the page's memory agree (any input in the form rebuilds the config from its fields)
+switch() { ev <<< "(() => { document.getElementById('m-model').value = '$1'; window.__fern.model.model = '$1'; })()" >/dev/null; }
+arm
+mark() { ev <<< "(() => { window.__callsBefore = window.__fern.model.calls; })()" >/dev/null; }
+say() { ev <<< "(() => { const i = document.getElementById('say-input'); i.value = $1; document.getElementById('say').requestSubmit(); })()" >/dev/null; ab wait 600 >/dev/null; }   # $1: a JSON string
+mark; say '"I want to export my notes"'
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision, m = F.model; return m.calls > window.__callsBefore && d.stated === true && !d.revised && /kept out/.test(d.modelSays) && document.getElementById("reading").textContent === "you said “I want to export my notes”." && d.step.act === "export" && document.getElementById("doit").textContent === "Export your notes before the plan ends" && m.exchange && /weighing Pro monthly against annual/.test(m.exchange.response); })()' | tail -1)")" "their words outrank the model: the statement stays the reading with the step their words picked; the model's own reading (low, another step) stayed out ($(F 'return JSON.stringify([F.ui.decision.stated, F.ui.decision.revised, F.ui.decision.modelSays, document.getElementById("doit").textContent])'))"
+ev <<< '(() => window.__fern.ip.escape())()' >/dev/null; ab wait 200 >/dev/null
+mark; say '"I need the paperwork for accounting"'   # their words matched no step: the fake answers "low", so nothing is added
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision; return F.model.calls > window.__callsBefore && d.stated === true && !d.revised && d.step === null && /kept out/.test(d.modelSays) && document.getElementById("reading").textContent === "you said “I need the paperwork for accounting”. Got it."; })()' | tail -1)")" "a model that is not sure adds nothing to their words: the bare acknowledgement, as without a model ($(F 'return JSON.stringify([F.phase(), F.ui.decision.modelSays, document.getElementById("reading").textContent])'))"
+ab wait 3600 >/dev/null
+mark; switch fake-step; say '"I need the paperwork for accounting"'   # the same words again, and a model that is sure
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision; return F.model.calls > window.__callsBefore && d.stated === true && !d.revised && d.step.act === "invoices" && /added a step/.test(d.modelSays) && document.getElementById("reading").textContent === "you said “I need the paperwork for accounting”." && document.getElementById("doit").textContent === "Download all your invoices" && !document.getElementById("step").hidden; })()' | tail -1)")" "said again, word for word: heard again (the library merges identical words into one point, whose first reading was over); and the model, sure and naming a step that does something, adds it to their words ($(F 'return JSON.stringify([F.phase(), F.ui.decision.modelSays, document.getElementById("doit").textContent])'))"
+ev <<< '(() => document.getElementById("doit").click())()' >/dev/null; ab wait 300 >/dev/null
+A "$(TRUE "$(ev <<< '(() => (window.__downloads || []).some((d) => d[0] === "fern-invoices.txt") && document.getElementById("card").hidden)()' | tail -1)")" "and the step does it: the invoices download, the card leaves"
+
+# the model's answer still lands when a newer moment got no call of its own (the engine had nothing: every point under the
+# same live cue opens a newer moment, and a newer moment gets no call while the line is busy), and never over a newer call
+held() { ev <<< "(() => { const F = window.__fern; F.hooks.fetch = () => Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: $1 } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })); return 1; })()" >/dev/null; }   # $1: the answer's content, a JSON string
+ev <<'JS' >/dev/null
+(() => { const F = window.__fern; F.hooks.fetch = () => new Promise((resolve) => { window.__release = () => resolve(new Response(JSON.stringify({ choices: [{ message: { content: '{"reading":"thinking it over","confidence":"low","step":null,"ask":null}' } }] }), { status: 200, headers: { "Content-Type": "application/json" } })); }); return 1; })()
+JS
+mark; ev <<< '(() => { const F = window.__fern; F.ui.answered = false; F.ui.phase = "quiet"; F.decideModel(101).then((d) => F.applyModel(d, 101)); F.decideModel(102); return 1; })()' >/dev/null   # 101: the call, held; 102: a newer moment, no call of its own (the line is busy)
+ev <<< '(() => window.__release())()' >/dev/null; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision; return F.model.calls === window.__callsBefore + 1 && d.revised === true && d.reading === "thinking it over" && F.phase() === "reading" && !document.getElementById("card").hidden; })()' | tail -1)")" "model: a newer moment that got no call (the line was busy) does not cancel the answer in flight: it lands ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.revised, F.ui.decision && F.ui.decision.reading, F.model.calls - window.__callsBefore])'))"
+held '"{\"reading\":\"a newer answer\",\"confidence\":\"low\",\"step\":null,\"ask\":null}"'   # answers come at once from now on
+mark; ev <<< '(() => { const F = window.__fern; F.ip.escape(); F.ui.answered = false; F.ui.phase = "quiet"; F.decideModel(103).then((d) => F.applyModel(d, 103)); F.applyModel({ source: "model", reading: "stale", confidence: "low", step: null, ask: null, basedOn: [] }, 101); return 1; })()' >/dev/null   # 103: a newer call; the answer to 101 offered right after it: late
+ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const F = window.__fern, d = F.ui.decision; return d.reading === "a newer answer" && document.getElementById("reading").textContent === "a newer answer." && !F.ip.packet().resolved.some((r) => r.label === "stale") && !F.ip.packet().points.some((p) => p.kind === "stated" && p.label === "stale"); })()' | tail -1)")" "model: once a newer call was made, the older answer is late and stays out ($(F 'return JSON.stringify([F.phase(), F.ui.decision && F.ui.decision.reading, F.model.calls - window.__callsBefore])'))"
+ev <<< '(() => { window.__fern.hooks.fetch = null; return 1; })()' >/dev/null
+
+# 15. console
 errs=$(ab errors)
 A "$([ -z "$errs" ] && echo 1 || echo 0)" "console: no page errors (${errs:-clean})"
 

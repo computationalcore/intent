@@ -7,6 +7,7 @@ from the packet it was sent, so the page's trail can be checked against real ids
 name picks the behaviour:
     fake        a low-confidence reading with a step citing the first real id and one bogus id
     fake-bogus  a step citing only ids that do not exist (the trail must come out empty)
+    fake-step   a high-confidence reading whose step does something (invoices), citing the first real id
     fake-junk   prose without JSON (the page must fall back to its local engine)
 
 A request with "stream": true is answered as an event stream (delta.content chunks, then [DONE]), the way real
@@ -51,6 +52,9 @@ class Handler(BaseHTTPRequestHandler):
         elif model == "fake-bogus":
             content = json.dumps({"reading": "about to leave", "confidence": "high",
                                   "step": {"label": "Offer a discount", "act": "none", "basedOn": ["p999", "p1000"]}, "ask": None})
+        elif model == "fake-step":
+            content = json.dumps({"reading": "getting the paperwork together", "confidence": "high",
+                                  "step": {"label": "Download all your invoices", "act": "invoices", "basedOn": [first]}, "ask": None})
         else:
             content = json.dumps({"reading": "weighing Pro monthly against annual", "confidence": "low",
                                   "step": {"label": "Show the two options side by side", "act": "compare", "basedOn": [first, "p999"]}, "ask": None})

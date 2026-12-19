@@ -8,6 +8,11 @@
 # starts (the page makes one call at a time), so the whole run takes eight answers. The page cannot
 # see z.ai behind the proxy, so the check arms it with nothink=1 like demo/try.sh does (~3 s an
 # answer; thinking on, 12-36 s). WAIT=<seconds> gives a slow endpoint more rope.
+# Each flow is measured at its own trigger. The first cue of a flow (a return to a tab, say) opens
+# a moment of its own, card included, and a card that is up swallows what follows; so the steps
+# before the trigger are let by unmeasured (pass: the moment's call lands, the card is dismissed,
+# the cues expire), and the trigger finds a quiet page. Before 12-19 moments 4, 5 and 7 were
+# captured at an earlier click of their own flow.
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipmodel)"
@@ -27,20 +32,28 @@ ev <<'JS' >/dev/null
 (() => { window.__fern.hooks.save = (text, name) => { (window.__downloads ??= []).push(name); }; })()
 JS
 PREV=0
-show() {   # $1 = title: wait for this moment's model call to finish (its reading, an error, or the page's own wait), then print what the assistant did with it
+settle() {   # wait for the model call the last actions started (it starts within a moment of its cue), until it lands, errors, or the page gives up
   local t=0 calls started="NOT made"
-  while [ $t -lt 25 ]; do calls=$(str '(() => window.__fern.model.calls)()'); [ "$calls" -gt "$PREV" ] && { started="made"; break; }; sleep 1; t=$((t+1)); done
+  while [ $t -lt 6 ]; do calls=$(str '(() => window.__fern.model.calls)()'); [ "$calls" -gt "$PREV" ] && { started="made"; break; }; sleep 1; t=$((t+1)); done
   if [ "$started" = "made" ]; then
     t=0; while [ $t -lt $(( WAIT + 25 )) ]; do [ "$(str "(() => { const m = window.__fern.model; return !m.busy && m.calls > $PREV })()")" = "true" ] && break; sleep 1; t=$((t+1)); done
   fi
+  PREV=$(str '(() => window.__fern.model.calls)()'); SETTLED=$started; WAITED=$t
+}
+calm() {   # no cue live any more: what follows stands on its own (a cue lives 8-20 s)
+  local t=0; while [ $t -lt 25 ] && [ "$(str '(() => window.__fern.ip.readiness().cues.length)()')" != "0" ]; do sleep 1; t=$((t+1)); done
+}
+show() {   # $1 = title: this moment's call has landed: print what the assistant did with it
+  settle
+  local started="$SETTLED" t="$WAITED"
   sleep 0.5
   echo "### $1  [model call $started, waited ${t}s]"
-  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return btoa(unescape(encodeURIComponent(JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response })))); })()' | python3 -c '
+  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return btoa(unescape(encodeURIComponent(JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, words: d && d.reading ? d.reading.split(/\s+/).length : null, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response })))); })()' | python3 -c '
 import base64,json,sys
 d=json.loads(base64.b64decode(sys.stdin.read().strip()))
 print("  model     :", d["model"], ("(" + str(round(d["ms"]/1000)) + " s)") if d.get("ms") else "")
 if d.get("local"): print("  local had :", d["local"])
-print("  on table  :", d["reading"], "| confidence:", d["confidence"], "| phase:", d["phase"], "| card shown:", d["shown"])
+print("  on table  :", d["reading"], "| confidence:", d["confidence"], "| words:", d["words"], "| phase:", d["phase"], "| card shown:", d["shown"])
 print("  step      :", d["step"], "| act:", d["act"], "| cited ids kept:", d["cited"])
 if d.get("ask"): print("  ask       :", d["ask"])
 if d.get("trail"): print("  trail     :", d["trail"])
@@ -49,12 +62,12 @@ s = d.get("sent") or {}
 if s:
     print("  sent-shapes:", [(p["kind"], p.get("label")) for p in (s.get("packet") or {}).get("patterns", [])])
     print("  sent-story :", (s.get("narrative") or "")[:900])'
-  PREV=$(str '(() => window.__fern.model.calls)()')
 }
 rest() {   # after a failure the page rests 30 s before it will call again: wait it out, so the next moment gets its call
   local t=0; while [ $t -lt 40 ] && [ "$(str '(() => Math.max(0, Math.ceil((window.__fern.model.until - Date.now()) / 1000)))()')" -gt 0 ]; do sleep 2; t=$((t+1)); done
 }
 dismiss() { ab press Escape >/dev/null; ab wait 200 >/dev/null; ab press Escape >/dev/null; ab wait 200 >/dev/null; rest; }
+pass() { settle; dismiss; calm; }   # a moment the steps before a trigger opened on their way: let it by, unmeasured
 
 echo "=== ${NOMODEL:+no model, local engine only; narratives as a model would receive them}${NOMODEL:-model: $MODEL, wait $WAIT s} ==="
 ab click "input[value=pro]" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null
@@ -63,19 +76,19 @@ dismiss
 ab click "#tab-help" >/dev/null; ab wait 2000 >/dev/null; ab click "#tab-billing" >/dev/null
 show "2. read Refunds and Upgrades in Help, went to Billing"
 dismiss
-ab click "#tab-help" >/dev/null; ab scrollintoview "#panel-help section:nth-of-type(3)" >/dev/null; ab wait 2000 >/dev/null; ab click "#tab-security" >/dev/null; ab wait 300 >/dev/null; ab click "#tab-billing" >/dev/null
+ab click "#tab-help" >/dev/null; pass; ab scrollintoview "#panel-help section:nth-of-type(3)" >/dev/null; ab wait 2000 >/dev/null; ab click "#tab-security" >/dev/null; ab wait 300 >/dev/null; ab click "#tab-billing" >/dev/null
 show "3. read Two-factor recovery, opened Security and left at once, went to Billing"
 dismiss
-ab click "#tab-help" >/dev/null; ab wait 300 >/dev/null; ab focus "#q" >/dev/null; for c in h o w Space d o Space r e f u n d s Space w o r k; do ab press "$c" >/dev/null; done; ab wait 2600 >/dev/null
+ab click "#tab-help" >/dev/null; pass; ab focus "#q" >/dev/null; for c in h o w Space d o Space r e f u n d s Space w o r k; do ab press "$c" >/dev/null; done; ab wait 2600 >/dev/null
 show "4. typed a question and paused (hesitation)"
 dismiss
-ab click "#tab-billing" >/dev/null; ab uncheck "#renew" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null
+ab click "#tab-billing" >/dev/null; pass; ab uncheck "#renew" >/dev/null; ab wait 400 >/dev/null; ab click "#tab-plan" >/dev/null
 show "5. turned auto-renew off, went to Plan"
 dismiss
-ab hover "input[value=starter]" >/dev/null; ab wait 1700 >/dev/null; ab hover "input[value=team]" >/dev/null; ab wait 1700 >/dev/null; ab click "#tab-billing" >/dev/null
+calm; ab hover "input[value=starter]" >/dev/null; ab wait 1700 >/dev/null; ab hover "input[value=team]" >/dev/null; ab wait 1700 >/dev/null; ab click "#tab-billing" >/dev/null
 show "6. rested on Starter and Team without choosing, went to Billing"
 dismiss
-ab click "#tab-plan" >/dev/null; ab click "#tab-security" >/dev/null; ab wait 300 >/dev/null; ab click "#tab-plan" >/dev/null; ab click "#tab-billing" >/dev/null; ab wait 300 >/dev/null; ab click "#tab-security" >/dev/null
+calm; for t in plan security plan billing plan security; do ab click "#tab-$t" >/dev/null; ab wait 320 >/dev/null; done; ab wait 700 >/dev/null
 show "7. going in circles (the local engine has nothing here and asks)"
 dismiss
 ab press Escape >/dev/null; ab click "#ask-fern" >/dev/null; ab wait 200 >/dev/null; ab fill "#say-input" "I want to lower the bill but keep my notes" >/dev/null; ab press Enter >/dev/null

@@ -89,6 +89,19 @@ Answer with JSON only, no prose:
 {"reading": "<one sentence, present continuous, e.g. 'comparing Pro monthly with annual'>", "confidence": "high" | "low", "step": {"label": "<one small next step, imperative>", "act": "compare" | "refund" | "tfa" | "attach" | "export" | "invoices" | "plans" | "none", "basedOn": ["<point ids from packet.points or packet.patterns[].support>"]}, "ask": "<one short question>" | null}
 Rules: basedOn cites only ids present in the input, the ones the reading rests on. Confidence "low" when the evidence is thin or contradictory, and then ask one short question instead of a step. Never more than one step and one question.`;
 
+/** Their words outrank the model. What the page does with the model's answer, given the decision already on the table:
+ *  "agree"   the same reading: the local one stays, marked agreed
+ *  "keep"    their own words are the reading: the model's reading and its question stay out (the inspector shows them)
+ *  "step"    their own words matched no step of the product, and the model is sure and names a step that does something: it may follow their words
+ *  "revise"  a local guess: the model's reading replaces it (it was never answered)
+ *  "nothing" the answer carried no reading */
+export function modelVerdict(local, d) {
+  if (!d || !d.reading) return "nothing";
+  if (local && d.reading.toLowerCase() === (local.reading || "").toLowerCase()) return "agree";
+  if (local && local.stated) return d.confidence === "high" && d.step && !local.step && d.step.act !== "none" ? "step" : "keep";
+  return "revise";
+}
+
 /** Pull the first JSON object out of a model's answer. */
 export function parseJSON(text) {
   const s = String(text ?? "");
@@ -130,6 +143,7 @@ export async function modelDecide(pkt, narrative, cfg, fetchImpl = globalThis.fe
   });
   if (!res.ok) throw new Error("model: HTTP " + res.status);
   const raw = await readCompletion(res);
+  if (!String(raw).trim()) throw new Error("model: empty answer");   // seen once in 11 calls on z.ai (2026-12-19): HTTP 200, no content
   const json = parseJSON(raw);
   if (!json || typeof json.reading !== "string" || !json.reading.trim()) throw new Error("model: no JSON reading in the answer");
   const step = json.step && typeof json.step.label === "string"

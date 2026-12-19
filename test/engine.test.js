@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { localDecide, modelDecide } from "../demo/engine.js";
+import { localDecide, modelDecide, modelVerdict } from "../demo/engine.js";
 
 /* The demo's engine: which local reading comes first, and what the page asks a model. */
 
@@ -22,6 +22,26 @@ test("localDecide: a reading never offered comes before one already put on the t
   assert.deepEqual(localDecide({ points: pts.slice(0, 3), patterns }, product).others, [], "alone, there are no alternatives");
   const bare = { ...product, offered: undefined };
   assert.equal(localDecide({ points: pts, patterns }, bare).reading, "weighing Pro monthly against annual", "without the hook, the engine's order");
+});
+
+test("modelVerdict: their words outrank the model; a local guess gives way to it", () => {
+  const step = { label: "See monthly and annual side by side", act: "compare", basedOn: ["p2"] };
+  const guess = { source: "local", id: "compare", reading: "weighing Pro monthly against annual", confidence: "high", step };
+  const said = { source: "local", reading: "you said “I want to lower the bill but keep my notes”", confidence: "high", stated: true, step };
+  const bare = { ...said, reading: "you said “I need the paperwork for accounting”", step: null };
+  const m = (reading, confidence, step = null, ask = null) => ({ source: "model", reading, confidence, step, ask });
+  const note = { label: "hold off on nudging toward Pro; clarify intent first", act: "none", basedOn: [] }, exportNotes = { label: "Export your notes before the plan ends", act: "export", basedOn: ["p9"] };
+  assert.equal(modelVerdict(guess, m("Weighing Pro Monthly Against Annual", "low")), "agree", "the same reading, whatever the case: agreed, the local one stays");
+  assert.equal(modelVerdict(guess, m("thinking about the bill", "high", note)), "revise", "a local guess is replaced by the model's reading");
+  assert.equal(modelVerdict(null, m("thinking about the bill", "high")), "revise", "the engine had nothing: the model's reading opens the moment");
+  assert.equal(modelVerdict(said, m("trying to lower the bill", "low", null, "Which plan?")), "keep", "their words on the table: a reading and a question stay out");
+  assert.equal(modelVerdict(said, m("trying to lower the bill", "high", exportNotes)), "keep", "sure or not: the model never swaps the reading, nor the step their words picked");
+  assert.equal(modelVerdict(bare, m("thinking it over", "high", note)), "keep", "a step that does nothing is no step");
+  assert.equal(modelVerdict(bare, m("about to leave", "low", exportNotes)), "keep", "unsure: nothing is added");
+  assert.equal(modelVerdict(bare, m("about to leave", "high", exportNotes)), "step", "their words matched no step and the model is sure: its step may follow their words");
+  assert.equal(modelVerdict(bare, m(null, "low", null, "What for?")), "nothing", "an answer without a reading");
+  assert.equal(modelVerdict(bare, null), "nothing");
+  assert.equal(modelVerdict(undefined, m("about to leave", "high")), "revise", "no decision on the table: the model's reading stands");
 });
 
 test("modelDecide: a reasoning model is asked not to think only when told (z.ai in the base, or noThinking for a proxy in front of it); always streamed", async () => {

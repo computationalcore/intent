@@ -9,7 +9,7 @@ no hosting, nothing is canned: the page imports `../src/index.js` directly.
 ```sh
 python3 -m http.server 8000        # from the repository root
 # http://localhost:8000/demo/
-npm run e2e:demo                   # 32 checks in headless Chrome, desktop + iPhone 14, with a fake model endpoint
+npm run e2e:demo                   # 47 checks in headless Chrome, desktop + iPhone 14, with a fake model endpoint
 ```
 
 **With a real model, without touching a key:**
@@ -38,7 +38,9 @@ time, at most one every 3 s, and a 30 s rest after any error (quota, rate limit,
 - **It knows when to stop.** Two wrong guesses in a row and it stops guessing, says so, and
   puts the cursor in the line where you can just say it.
 - **Your word beats the trail.** "Tell Fern what you need…" is always there. One line, and
-  it outranks everything observed; the trail of whatever follows is built on your words.
+  it outranks everything observed, a plugged-in model included; the trail of whatever
+  follows is built on your words. Said again, it is
+  heard again.
 - **Why not?** Dismissing is one tap with a reason: not now, wrong, or **wasn't on
   purpose** (the premise leaves the story and the suggestion built on it goes).
 - **Every step explains itself.** "How was this picked?" lists exactly the points the
@@ -64,8 +66,12 @@ model". The key stays in this tab's memory and goes nowhere else. The page sends
 library's `narrative()` and `packet()` (shapes included) with a system prompt that asks for
 `{ reading, confidence, step: { label, basedOn }, ask }`; whatever the model cites is kept
 to ids that really exist (`sanitizeProposal`), so the trail can only list what happened. A
-model citing made-up ids gets the honest empty trail; a model answering prose makes the
-page fall back to the local engine and say so. Tab **What the library sees**: readiness,
+model citing made-up ids gets the honest empty trail; a model answering prose (or nothing)
+makes the page fall back to the local engine and say so. The model never replaces what the
+person said themselves: their statement keeps its reading and the step their words picked;
+only when their words matched no step, and the model is sure and names a step that does
+something, does that step follow their words. A local reading the model's answer replaced is
+answered with that card: it does not come back at the next moment. Tab **What the library sees**: readiness,
 the trail, the narrative, classifier features, the packet, raw counts.
 
 ## Files

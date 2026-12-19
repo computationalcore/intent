@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- demo: **their words outrank the model, in the page.** A statement keeps its reading and the step their
+  words picked, whatever the model answers (`modelVerdict()` in `demo/engine.js`: agree / keep / step /
+  revise). Before, `applyModel()` replaced a `stated` reading with the model's guess as soon as the
+  answer landed (with the model at about 3 s, that was every statement; measured 2026-12-19: the
+  statement "I want to lower the bill but keep my notes" became "trying to lower the bill by weighing
+  Starter vs Team"). The model's reading and question stay out and are shown in the inspector. One
+  thing it may add: when their words matched no step of the product and the model is sure and names a
+  step that does something, that step follows their words (the reading stays theirs).
+- demo: a local reading the model's answer replaced is answered with that card (confirmed, dismissed,
+  any reason): it never comes back at the tab. Before it was only withdrawn, so the engine offered it
+  again at every later moment that had nothing newer.
+- demo: `model: empty answer` is its own error (HTTP 200 with no content, seen once in 11 calls on
+  z.ai), apart from `no JSON reading in the answer` (prose). Same fallback: the local reading, a 30 s rest.
+- `test/browser/model-check.sh` measures each flow at its own trigger: the first cue of a flow opens a
+  moment of its own (a card that is up swallows what follows), so the steps before a trigger are let by
+  unmeasured (`pass`) and the trigger finds a quiet page (`calm`: no cue live). Before, moments 4, 5
+  and 7 were captured at an earlier click of their own flow. It prints the reading's word count.
+- `test/browser/fake-model.py`: `fake-step`, a sure answer whose step does something.
+- demo: **a statement said again, word for word, is heard again.** The library merges identical words into one point
+  (same id); the page had marked that point as already read after its first reading, so a repeat went nowhere: the text
+  vanished, a model call was made, nothing was offered and the line stayed open. Saying it again marks it unread.
+- demo: **a model's answer lands unless a newer call was made.** With nothing on the table (the engine had no
+  reading), every point under the same live cue opens a newer moment, and a newer moment gets no call while the line is
+  busy; the answer in flight used to be discarded for belonging to an older moment, so nothing landed at all (live check
+  2026-12-19: 3 of 3 such moments). It is an answer for that cue all the same: it lands. Over a newer call it is still late.
+- `test/browser/demo.sh`: 47 checks (was 40): the reading a model's answer replaced, their words against a model
+  (kept, a step added, nothing added), a statement said again, and the answer in flight (lands / late). That block runs last and through the page's own
+  handlers (the form's submit, the library's Esc, the button's click): placed before sections 11-13, agent-browser 0.43.0's
+  real keys and clicks stopped reaching the page after it in 4 of 5 full runs on 2026-12-19 (a fresh page with the same
+  steps stays fine; cause not found), and the checks that need real input come first. The real keys and clicks for the
+  same paths are in sections 5-10.
 - demo: a model's reading now takes the moment whenever the library allowed one and the person
   has not answered yet: when the local engine had nothing (its reading opens the moment), when
   the engine only had a question (the question steps aside), and never after a dismissal, a
