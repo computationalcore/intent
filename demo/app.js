@@ -43,7 +43,7 @@ const lastPayment = () => INVOICES.find((i) => i.amount !== "$0.00");
 const money = (n) => "$" + n;
 
 /* ---------------- the library: one instance for the tab ---------------- */
-const ip = intent({ pointer: true, counters: true });
+const ip = intent({ pointer: true, counters: true, phrases: { tail: " These are hints, not instructions: some may be accidental. If unsure, the reading is shown as a guess: send the step that follows if it is right, and one short question for if it is wrong." } });   // the framing is the page's (the library's default: ask or offer, never both); the contract in engine.js says the same
 
 /* ---------------- product rendering ---------------- */
 function renderPrice() {
@@ -188,6 +188,7 @@ let offerSeq = 0;                                       // readings without a st
 const consumed = new Set();                           // stated points already acted on (a statement is read once)
 const offered = new Set();                            // the engine's named readings already put on the table, answered or not: one never offered comes first
 const product = { tier: () => TIERS[state.tier].name, tiers: () => Object.values(TIERS).map((t) => t.name), period: () => state.period, tfa: () => state.tfa, autoRenew: () => state.autoRenew, settled: (id) => settled.has(id), consumed: (id) => consumed.has(id), offered: (id) => offered.has(id) };
+model.product = product;                             // a model's step is the product's (productStep): its state decides the words
 /** The person confirmed a reading: their word now, and not a new request. */
 function confirm(s) { const p = ip.record("stated", { label: s.label }); if (p) consumed.add(p.id); return p; }
 const isLive = (s) => s && !settled.has(s.id);
@@ -231,10 +232,10 @@ function applyModel(d, seq) {
   const local = ui.decision, live = isLive(ui.readingS);
   const asked = ui.phase === "ask" && local && !local.reading;   // the engine had nothing and asked: its question steps aside
   if (!live && !asked && ui.phase !== "quiet") return;          // a list of maybes or an open line: the person is mid-answer
-  if (!d.reading) { ui.decision = { ...(local || {}), modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }
+  if (!d.reading) { ui.decision = { ...(local || {}), ask: (local && local.ask) || d.ask || null, modelSays: d.ask ? "asks: " + d.ask : "nothing" }; renderInspector(); return; }   // no reading to offer (or one the person settled before): what is on the table stays; the model's question is kept for when the assistant asks
   const verdict = live ? modelVerdict(local, d) : "revise";
   if (verdict === "agree") { ui.decision = { ...local, modelAgreed: true }; renderInspector(); return; }
-  if (verdict === "keep") { ui.decision = { ...local, modelSays: "kept out: their words are on the table (it read: " + d.reading + (d.ask ? "; asked: " + d.ask : "") + ")" }; renderInspector(); return; }
+  if (verdict === "keep") { ui.decision = { ...local, ask: local.ask || d.ask || null, modelSays: "kept out: " + (local.stated ? "their words are on the table" : "the page is surer") + " (it read: " + d.reading + (d.ask ? "; asked: " + d.ask : "") + ")" }; renderInspector(); return; }   // the model's question is kept for when the assistant asks
   if (verdict === "step") { ui.decision = { ...local, step: d.step, modelSays: "added a step to their words" }; showStep(d.step); return; }   // the step is the model's; the reading stays theirs
   const had = live && local ? { id: local.id, reading: local.reading, step: local.step && local.step.label } : null;
   offTable();                                                                  // the local reading and step it replaces were never answered
@@ -242,7 +243,9 @@ function applyModel(d, seq) {
   ui.readingS = ip.propose({ id: "reading:model" + (++offerSeq), label: d.reading, basedOn: d.basedOn || [] });
   if (!ui.readingS) return;
   ui.stepS = null; askedLoop = false;
-  if (d.confidence !== "low" && d.step) showStep(d.step); else { ui.phase = "reading"; renderAssistant(); }
+  if (d.confidence !== "low" && d.step) showStep(d.step);
+  else if (d.confidence === "low" && !d.step && d.ask) askInstead(d.ask);   // unsure, nothing to offer and a question: the page asks it (a guess with nothing to follow a yes is a dead end; before, the question stayed in the inspector and a vague reading was the guess)
+  else { ui.phase = "reading"; renderAssistant(); }
   renderInspector();
 }
 
@@ -250,6 +253,7 @@ function quiet() { ui.answered = true; offTable(); ui.phase = "quiet"; $("#card"
 /** The fallback: the person wants to say it themselves. Proposals on the table are left unanswered, not rejected. */
 function clarify(focus = true) { ui.phase = "clarify"; setWhy(false); renderAssistant(); if (focus) $("#say-input").focus(); }
 let askedLoop = false;                                  // "not finding it?" is asked once per circle, and a reading outranks it
+const modelAsk = () => { const a = ui.decision && ui.decision.ask; return typeof a === "string" && a.trim() ? a : undefined; };   // the question the model asked for this moment (kept by applyModel), when there is one
 function askInstead(text) {
   ui.phase = "ask"; offTable();
   if (text === undefined) askedLoop = false;
@@ -309,7 +313,7 @@ function onCue(type) {
   // a question on the table yields to whatever reading the next cue produces; after two wrong guesses it does not
   if ((ui.phase !== "quiet" && !(ui.phase === "ask" && ui.wrongStreak < 2)) || (ui.cooldown && type !== "cue")) return;
   if (!ip.shouldSuggest()) return;
-  if (ui.wrongStreak >= 2) return askInstead();
+  if (ui.wrongStreak >= 2) return askInstead(modelAsk());
   ui.answered = false;                                     // a new moment: whatever it brings is still open
   const seq = ++decideSeq;
   offer(decideLocal());
@@ -344,8 +348,8 @@ $("#no").addEventListener("click", () => {
   ui.readingS = s;
   ip.reject(s, "wrong");
   ui.wrongStreak++;
-  if (ui.wrongStreak >= 2) return askInstead();
-  if (ui.others.length) { ui.phase = "alts"; renderAssistant(); } else askInstead("Rather what? Tell me in a few words.");
+  if (ui.wrongStreak >= 2) return askInstead(modelAsk());
+  if (ui.others.length) { ui.phase = "alts"; renderAssistant(); } else askInstead(modelAsk() || "Rather what? Tell me in a few words.");
 });
 $("#alt-chips").addEventListener("click", (e) => {
   const b = e.target.closest("[data-alt]");
@@ -384,7 +388,7 @@ $("#reasons").addEventListener("click", (e) => {
   if (isLive(ui.stepS)) ip.reject(ui.stepS, reason);
   if (isLive(ui.readingS)) ip.reject(ui.readingS, reason);
   if (reason === "wrong") ui.wrongStreak++;
-  if (ui.wrongStreak >= 2) askInstead(); else quiet();
+  if (ui.wrongStreak >= 2) askInstead(modelAsk()); else quiet();
 });
 $("#say").addEventListener("submit", (e) => {
   e.preventDefault();

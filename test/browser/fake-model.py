@@ -5,9 +5,11 @@
 POST /v1/chat/completions answers with a JSON decision whose basedOn cites point ids taken
 from the packet it was sent, so the page's trail can be checked against real ids. The model
 name picks the behaviour:
-    fake        a low-confidence reading with a step citing the first real id and one bogus id
-    fake-bogus  a step citing only ids that do not exist (the trail must come out empty)
+    fake        a low-confidence reading with a step citing the first real id and one bogus id, worded by the "model"
+                (the page must show the step in the product's words)
+    fake-bogus  a sure step citing only ids that do not exist (the trail must come out empty)
     fake-step   a high-confidence reading whose step does something (invoices), citing the first real id
+    fake-none   a sure answer whose step is no act the product performs (the reading stands, the step is dropped)
     fake-junk   prose without JSON (the page must fall back to its local engine)
 
 A request with "stream": true is answered as an event stream (delta.content chunks, then [DONE]), the way real
@@ -50,8 +52,11 @@ class Handler(BaseHTTPRequestHandler):
         if model == "fake-junk":
             content = "Sure! It looks like the user is comparing plans. Here is what I would do next..."
         elif model == "fake-bogus":
+            content = json.dumps({"reading": "trying to get a refund", "confidence": "high",
+                                  "step": {"label": "Start a refund request", "act": "refund", "basedOn": ["p999", "p1000"]}, "ask": None})
+        elif model == "fake-none":
             content = json.dumps({"reading": "about to leave", "confidence": "high",
-                                  "step": {"label": "Offer a discount", "act": "none", "basedOn": ["p999", "p1000"]}, "ask": None})
+                                  "step": {"label": "Offer a discount", "act": "none", "basedOn": [first]}, "ask": None})
         elif model == "fake-step":
             content = json.dumps({"reading": "getting the paperwork together", "confidence": "high",
                                   "step": {"label": "Download all your invoices", "act": "invoices", "basedOn": [first]}, "ask": None})

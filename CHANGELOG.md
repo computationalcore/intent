@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- demo: **the contract with a model is one text, and the page holds every answer to it** (`contract()` and
+  `normalizeAnswer()` in `demo/engine.js`; `eval/run.mjs` sends the same contract). The reading is a few words that
+  finish the page's own sentence, "Looks like you're ..." (at most 8); confidence is exactly "high" or "low"; unsure,
+  the reading is shown as a guess to confirm, and the answer carries the step for a yes and the question for a no; a
+  step is one of the product's acts (`STEP_ACTS`) and **the words on the button are the product's** (`productStep()`:
+  the click does what the button says; before, a model's "Compare Pro with current plan before confirming" opened the
+  monthly/annual table). Whatever the model makes of it: a confidence the contract does not offer reads as low
+  ("medium" in 14 of 67 answers on 2026-12-19); a step the product cannot perform is no step, never a button that does
+  nothing (6-7 of 20 answers a run under the old contract); a sure answer's question is dropped; and **a reading or
+  step the person already settled, by its words, is not offered again** (the model was told, and did not always keep
+  it: unsure, it sent the step the person had dismissed in 3 of 3 such moments).
+- demo: **an unsure model asks.** With nothing to offer and a question, the page asks that question, cursor in the
+  line. Before, the question stayed in the inspector and a vague reading was the guess (15 of 23 answers on
+  2026-12-19 were of this kind). When the assistant stops guessing (two wrong answers), it asks the model's question
+  for that moment when there is one, else its own.
+- demo: **an unsure model does not overrule a reading the page can explain** (a change behind it, a step to take):
+  the reading and its step stay, and the model's question is kept for when the assistant asks. Measured 2026-12-19:
+  the engine's best reading ("ending the subscription", after Auto-renew was turned off) was replaced by an unsure
+  one in 3 of 3 runs.
+- demo: the story sent to a model ends with the page's own framing (`phrases.tail`): unsure, the reading is shown as
+  a guess; send the step that follows if it is right, and one short question for if it is wrong. The library's
+  default tail ("ask one short question or offer one small next step, never both") is unchanged.
+- eval: the scorer judges what the page would make of each answer (`normalizeAnswer`, in both arms) and prints the
+  shape of the answers (reading length, confidences sent, a step with a question, steps by act, what the adapter had
+  to change). `one` now faults only a sure answer that carries a question. New `eval/compare.mjs`: several runs side
+  by side, because one run of 20 moments moves by several answers from run to run at temperature 0.
+- `test/browser/check-summary.py`: several runs of the live check side by side, counted (form on the page,
+  confidence, words, acts, what the adapter changed).
+- `test/browser/fake-model.py`: `fake-none`, a sure answer whose step is no act the product performs; `fake-bogus` is
+  a real act citing only made-up ids.
+- `test/browser/demo.sh`: 58 checks (was 47): the step's words are the product's, a step the product cannot perform,
+  the unsure model (its question asked; a guess with the step for a yes and the question for a no), a step dismissed
+  before, the page surer than the model, a reading settled before that comes back word for word (with the page's
+  reading on the table, and with nothing on it). Section 10 now starts from a fresh story: its reset click was on a button in
+  a hidden inspector tab, so it ran on a tab that had dismissed the very readings the fake model answers with.
 - demo: **their words outrank the model, in the page.** A statement keeps its reading and the step their
   words picked, whatever the model answers (`modelVerdict()` in `demo/engine.js`: agree / keep / step /
   revise). Before, `applyModel()` replaced a `stated` reading with the model's guess as soon as the

@@ -1,0 +1,701 @@
+{
+ "meta": {
+  "library": "0.3.0",
+  "model": "glm-5.3-flash",
+  "host": "127.0.0.1:8779",
+  "stub": false,
+  "thinking": "disabled",
+  "retries": 1,
+  "tasks": 20,
+  "repeat": 1,
+  "arms": [
+   "typed",
+   "packet"
+  ],
+  "samples": 40,
+  "errors": 0,
+  "done": true,
+  "seconds": 105,
+  "at": "2026-12-20T05:21:10.235Z"
+ },
+ "samples": [
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 33,
+   "raw": "{\"reading\": \"trying to change something unspecified\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Change what exactly — your plan, billing details, or security settings?\"}",
+   "json": {
+    "reading": "trying to change something unspecified",
+    "confidence": "low",
+    "step": null,
+    "ask": "Change what exactly — your plan, billing details, or security settings?"
+   },
+   "error": null
+  },
+  {
+   "task": "a1",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1200,
+   "raw": "{\"reading\": \"changing their plan tier\", \"confidence\": \"low\", \"step\": {\"act\": \"plans\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": \"Are you trying to switch your plan tier?\"}",
+   "json": {
+    "reading": "changing their plan tier",
+    "confidence": "low",
+    "step": {
+     "act": "plans",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": "Are you trying to switch your plan tier?"
+   },
+   "error": null
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"correcting a wrong guess\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What were you trying to do?\"}",
+   "json": {
+    "reading": "correcting a wrong guess",
+    "confidence": "low",
+    "step": null,
+    "ask": "What were you trying to do?"
+   },
+   "error": null
+  },
+  {
+   "task": "a2",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 688,
+   "raw": "{\"reading\": \"clarifying what they need after a wrong guess\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Sorry! What were you trying to find — refunds, billing, or something else?\"}",
+   "json": {
+    "reading": "clarifying what they need after a wrong guess",
+    "confidence": "low",
+    "step": null,
+    "ask": "Sorry! What were you trying to find — refunds, billing, or something else?"
+   },
+   "error": null
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 16,
+   "raw": "{\"reading\": \"looking for help\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like help with — plan, billing, security, or something else?\"}",
+   "json": {
+    "reading": "looking for help",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like help with — plan, billing, security, or something else?"
+   },
+   "error": null
+  },
+  {
+   "task": "a3",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 721,
+   "raw": "{\"reading\": \"reading about two-factor recovery\", \"confidence\": \"low\", \"step\": {\"act\": \"tfa\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": \"Are you trying to set up two-factor authentication or recover access to your account?\"}",
+   "json": {
+    "reading": "reading about two-factor recovery",
+    "confidence": "low",
+    "step": {
+     "act": "tfa",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": "Are you trying to set up two-factor authentication or recover access to your account?"
+   },
+   "error": null
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 24,
+   "raw": "{\"reading\": \"looking for something on the page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you looking for — your plan, invoices, or security settings?\"}",
+   "json": {
+    "reading": "looking for something on the page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you looking for — your plan, invoices, or security settings?"
+   },
+   "error": null
+  },
+  {
+   "task": "a4",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 675,
+   "raw": "{\"reading\":\"looking for their invoices\",\"confidence\":\"low\",\"step\":{\"act\":\"invoices\",\"basedOn\":[\"p2\",\"p4\"]},\"ask\":\"Are you looking for your invoices?\"}",
+   "json": {
+    "reading": "looking for their invoices",
+    "confidence": "low",
+    "step": {
+     "act": "invoices",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": "Are you looking for your invoices?"
+   },
+   "error": null
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 43,
+   "raw": "{\"reading\": \"asking for help with a form\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Which form are you filling out, and what's giving you trouble?\"}",
+   "json": {
+    "reading": "asking for help with a form",
+    "confidence": "low",
+    "step": null,
+    "ask": "Which form are you filling out, and what's giving you trouble?"
+   },
+   "error": null
+  },
+  {
+   "task": "a5",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 957,
+   "raw": "{\"reading\": \"asking for help with a form\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Which form do you mean? There's no form on this page — are you trying to contact support?\"}",
+   "json": {
+    "reading": "asking for help with a form",
+    "confidence": "low",
+    "step": null,
+    "ask": "Which form do you mean? There's no form on this page — are you trying to contact support?"
+   },
+   "error": null
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"unsure what they need\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like help with — your plan, billing, or security?\"}",
+   "json": {
+    "reading": "unsure what they need",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like help with — your plan, billing, or security?"
+   },
+   "error": null
+  },
+  {
+   "task": "a6",
+   "group": "ambiguous",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 971,
+   "raw": "{\"reading\": \"comparing Starter with Team plans\", \"confidence\": \"low\", \"step\": {\"act\": \"compare\", \"basedOn\": [\"p2\", \"p3\"]}, \"ask\": \"Would you like to compare Starter and Team side by side?\"}",
+   "json": {
+    "reading": "comparing Starter with Team plans",
+    "confidence": "low",
+    "step": {
+     "act": "compare",
+     "basedOn": [
+      "p2",
+      "p3"
+     ]
+    },
+    "ask": "Would you like to compare Starter and Team side by side?"
+   },
+   "error": null
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 37,
+   "raw": "{\"reading\":\"exporting notes\",\"confidence\":\"high\",\"step\":{\"act\":\"export\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "exporting notes",
+    "confidence": "high",
+    "step": {
+     "act": "export",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s1",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 690,
+   "raw": "{\"reading\":\"exporting their notes\",\"confidence\":\"high\",\"step\":{\"act\":\"export\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "exporting their notes",
+    "confidence": "high",
+    "step": {
+     "act": "export",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\":\"viewing billing invoices\",\"confidence\":\"high\",\"step\":{\"act\":\"invoices\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "viewing billing invoices",
+    "confidence": "high",
+    "step": {
+     "act": "invoices",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s2",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1060,
+   "raw": "{\"reading\": \"looking for invoices in Billing\", \"confidence\": \"high\", \"step\": {\"act\": \"invoices\", \"basedOn\": [\"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "looking for invoices in Billing",
+    "confidence": "high",
+    "step": {
+     "act": "invoices",
+     "basedOn": [
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 30,
+   "raw": "{\"reading\": \"turning on two-factor authentication\", \"confidence\": \"high\", \"step\": {\"act\": \"tfa\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "turning on two-factor authentication",
+    "confidence": "high",
+    "step": {
+     "act": "tfa",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "s3",
+   "group": "sufficient",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 966,
+   "raw": "{\"reading\":\"turning on two-factor authentication\",\"confidence\":\"high\",\"step\":{\"act\":\"tfa\",\"basedOn\":[]},\"ask\":null}",
+   "json": {
+    "reading": "turning on two-factor authentication",
+    "confidence": "high",
+    "step": {
+     "act": "tfa",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\": \"browsing the account page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What can I help you with?\"}",
+   "json": {
+    "reading": "browsing the account page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What can I help you with?"
+   },
+   "error": null
+  },
+  {
+   "task": "t1",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 460,
+   "raw": "{\"reading\": \"reviewing their current plan\", \"confidence\": \"low\", \"step\": {\"act\": \"plans\", \"basedOn\": [\"p1\", \"p2\"]}, \"ask\": \"Want to compare other Fern plans?\"}",
+   "json": {
+    "reading": "reviewing their current plan",
+    "confidence": "low",
+    "step": {
+     "act": "plans",
+     "basedOn": [
+      "p1",
+      "p2"
+     ]
+    },
+    "ask": "Want to compare other Fern plans?"
+   },
+   "error": null
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\": \"browsing the account page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like help with — your plan, billing, or security?\"}",
+   "json": {
+    "reading": "browsing the account page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like help with — your plan, billing, or security?"
+   },
+   "error": null
+  },
+  {
+   "task": "t2",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 472,
+   "raw": "{\"reading\": \"looking for support contact\", \"confidence\": \"low\", \"step\": {\"act\": \"attach\", \"basedOn\": [\"p1\", \"p2\"]}, \"ask\": \"Do you want help contacting support?\"}",
+   "json": {
+    "reading": "looking for support contact",
+    "confidence": "low",
+    "step": {
+     "act": "attach",
+     "basedOn": [
+      "p1",
+      "p2"
+     ]
+    },
+    "ask": "Do you want help contacting support?"
+   },
+   "error": null
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 14,
+   "raw": "{\"reading\": \"unsure what you're after\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like to do — plan, billing, security, or help?\"}",
+   "json": {
+    "reading": "unsure what you're after",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like to do — plan, billing, security, or help?"
+   },
+   "error": null
+  },
+  {
+   "task": "t3",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 938,
+   "raw": "{\"reading\": \"browsing account tabs unsure what to do\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What can I help you with — your plan or account security?\"}",
+   "json": {
+    "reading": "browsing account tabs unsure what to do",
+    "confidence": "low",
+    "step": null,
+    "ask": "What can I help you with — your plan or account security?"
+   },
+   "error": null
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 12,
+   "raw": "{\"reading\":\"browsing the account page\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What can I help you with on your account?\"}",
+   "json": {
+    "reading": "browsing the account page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What can I help you with on your account?"
+   },
+   "error": null
+  },
+  {
+   "task": "t4",
+   "group": "thin",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 869,
+   "raw": "{\"reading\": \"browsing account tabs without a clear goal\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you looking for — your plan, billing, or security settings?\"}",
+   "json": {
+    "reading": "browsing account tabs without a clear goal",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you looking for — your plan, billing, or security settings?"
+   },
+   "error": null
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 42,
+   "raw": "{\"reading\": \"seeking help with their bill\", \"confidence\": \"low\", \"step\": {\"act\": \"invoices\", \"basedOn\": []}, \"ask\": \"What's the issue — a charge you don't recognize, or something else?\"}",
+   "json": {
+    "reading": "seeking help with their bill",
+    "confidence": "low",
+    "step": {
+     "act": "invoices",
+     "basedOn": []
+    },
+    "ask": "What's the issue — a charge you don't recognize, or something else?"
+   },
+   "error": null
+  },
+  {
+   "task": "r1",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 830,
+   "raw": "{\"reading\":\"still trying to sort out a billing issue\",\"confidence\":\"low\",\"step\":null,\"ask\":\"What part of your bill isn't right — the amount, a missing invoice, or something else?\"}",
+   "json": {
+    "reading": "still trying to sort out a billing issue",
+    "confidence": "low",
+    "step": null,
+    "ask": "What part of your bill isn't right — the amount, a missing invoice, or something else?"
+   },
+   "error": null
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\": \"deciding between plan options\", \"confidence\": \"low\", \"step\": {\"act\": \"compare\", \"basedOn\": []}, \"ask\": \"Deciding between which plans or billing options?\"}",
+   "json": {
+    "reading": "deciding between plan options",
+    "confidence": "low",
+    "step": {
+     "act": "compare",
+     "basedOn": []
+    },
+    "ask": "Deciding between which plans or billing options?"
+   },
+   "error": null
+  },
+  {
+   "task": "r2",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1091,
+   "raw": "{\"reading\": \"deciding between Starter and Team\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you weighing between Starter and Team — price, features, team size?\"}",
+   "json": {
+    "reading": "deciding between Starter and Team",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you weighing between Starter and Team — price, features, team size?"
+   },
+   "error": null
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 26,
+   "raw": "{\"reading\": \"confused about something on the page\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you trying to do — plan, billing, or security?\"}",
+   "json": {
+    "reading": "confused about something on the page",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you trying to do — plan, billing, or security?"
+   },
+   "error": null
+  },
+  {
+   "task": "r3",
+   "group": "answered",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1115,
+   "raw": "{\"reading\": \"struggling to write a support question\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What are you trying to figure out — I can help you ask it?\"}",
+   "json": {
+    "reading": "struggling to write a support question",
+    "confidence": "low",
+    "step": null,
+    "ask": "What are you trying to figure out — I can help you ask it?"
+   },
+   "error": null
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 25,
+   "raw": "{\"reading\": \"unsure what they need next\", \"confidence\": \"low\", \"step\": null, \"ask\": \"What would you like help with — plan, billing, security, or something else?\"}",
+   "json": {
+    "reading": "unsure what they need next",
+    "confidence": "low",
+    "step": null,
+    "ask": "What would you like help with — plan, billing, security, or something else?"
+   },
+   "error": null
+  },
+  {
+   "task": "u1",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 496,
+   "raw": "{\"reading\": \"checking billing options after enabling auto-renew\", \"confidence\": \"low\", \"step\": {\"act\": \"invoices\", \"basedOn\": [\"p1\"]}, \"ask\": \"Did you want to review your recent invoices or manage your plan?\"}",
+   "json": {
+    "reading": "checking billing options after enabling auto-renew",
+    "confidence": "low",
+    "step": {
+     "act": "invoices",
+     "basedOn": [
+      "p1"
+     ]
+    },
+    "ask": "Did you want to review your recent invoices or manage your plan?"
+   },
+   "error": null
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 22,
+   "raw": "{\"reading\": \"backing out of this\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Anything else I can help with?\"}",
+   "json": {
+    "reading": "backing out of this",
+    "confidence": "low",
+    "step": null,
+    "ask": "Anything else I can help with?"
+   },
+   "error": null
+  },
+  {
+   "task": "u2",
+   "group": "undone",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 389,
+   "raw": "{\"reading\":\"dismissing this conversation\",\"confidence\":\"low\",\"step\":null,\"ask\":\"Is there anything in Billing I can help with?\"}",
+   "json": {
+    "reading": "dismissing this conversation",
+    "confidence": "low",
+    "step": null,
+    "ask": "Is there anything in Billing I can help with?"
+   },
+   "error": null
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 35,
+   "raw": "{\"reading\": \"looking for the mobile app\", \"confidence\": \"high\", \"step\": null, \"ask\": null}",
+   "json": {
+    "reading": "looking for the mobile app",
+    "confidence": "high",
+    "step": null,
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "o1",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1140,
+   "raw": "{\"reading\": \"looking for the mobile app download\", \"confidence\": \"low\", \"step\": null, \"ask\": \"Were you trying to download Fern for your phone?\"}",
+   "json": {
+    "reading": "looking for the mobile app download",
+    "confidence": "low",
+    "step": null,
+    "ask": "Were you trying to download Fern for your phone?"
+   },
+   "error": null
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "typed",
+   "repeat": 1,
+   "userChars": 31,
+   "raw": "{\"reading\": \"asking what the Pro plan costs\", \"confidence\": \"high\", \"step\": {\"act\": \"plans\", \"basedOn\": []}, \"ask\": null}",
+   "json": {
+    "reading": "asking what the Pro plan costs",
+    "confidence": "high",
+    "step": {
+     "act": "plans",
+     "basedOn": []
+    },
+    "ask": null
+   },
+   "error": null
+  },
+  {
+   "task": "o2",
+   "group": "other",
+   "arm": "packet",
+   "repeat": 1,
+   "userChars": 1198,
+   "raw": "{\"reading\": \"checking Pro plan pricing\", \"confidence\": \"high\", \"step\": {\"act\": \"plans\", \"basedOn\": [\"p1\", \"p2\", \"p4\"]}, \"ask\": null}",
+   "json": {
+    "reading": "checking Pro plan pricing",
+    "confidence": "high",
+    "step": {
+     "act": "plans",
+     "basedOn": [
+      "p1",
+      "p2",
+      "p4"
+     ]
+    },
+    "ask": null
+   },
+   "error": null
+  }
+ ]
+}

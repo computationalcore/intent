@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { localDecide, modelDecide, modelVerdict } from "../demo/engine.js";
+import { localDecide, modelDecide, modelVerdict, contract, SYSTEM, STEP_ACTS, productStep, normalizeAnswer } from "../demo/engine.js";
 
-/* The demo's engine: which local reading comes first, and what the page asks a model. */
+/* The demo's engine: which local reading comes first, what the page asks a model, and what the page makes of the answer. */
 
 const product = {
   tier: () => "Pro", period: () => "monthly", tiers: () => ["Starter", "Pro", "Team"],
@@ -59,4 +59,103 @@ test("modelDecide: a reasoning model is asked not to think only when told (z.ai 
   const plain = await modelDecide(pkt, "story", { ...cfg, base: "http://x/v1", stream: false }, fake);
   assert.equal(bodies.at(-1).stream, false, "stream: false is honoured");
   assert.equal(plain.reading, "weighing Pro monthly against annual");
+});
+
+test("contract: one text for the page and the eval; a few words, two confidences, a step that is one of the product's acts", () => {
+  assert.ok(SYSTEM.endsWith(contract()), "the page's system prompt is its framing and the contract");
+  assert.match(contract(), /at most 8 words, present continuous/);
+  assert.match(contract(), /confidence is "high" or "low", nothing else/);
+  assert.match(contract(), /the reading as a guess to confirm/);
+  for (const a of STEP_ACTS) assert.ok(contract().includes(JSON.stringify(a)), a);
+  assert.ok(!contract().includes('"none"'), "an act that does nothing is not offered to the model");
+  assert.ok(STEP_ACTS.every((a) => a !== "none") && STEP_ACTS.length === 7);
+});
+
+test("productStep: the words on the button are the product's; two-factor on gives the backup codes; an act it does not perform is no step", () => {
+  assert.deepEqual(productStep("compare", {}), { label: "See monthly and annual side by side", act: "compare", basedOn: [] });
+  assert.deepEqual(productStep("export", {}, ["p9"]), { label: "Export your notes before the plan ends", act: "export", basedOn: ["p9"] });
+  assert.equal(productStep("tfa", { tfa: () => true }).label, "Show your backup codes");
+  assert.equal(productStep("tfa", { tfa: () => false }).label, "Turn on two-factor authentication");
+  assert.equal(productStep("tfa", {}).label, "Turn on two-factor authentication", "no state given: the plain step");
+  for (const bad of ["none", "discount", undefined, null, ""]) assert.equal(productStep(bad), null, String(bad));
+  const on = { ...product, tfa: () => true };
+  const pts = [pt("p1", "read", "Two-factor recovery", { context: "Security" })];
+  assert.equal(localDecide({ points: pts, patterns: [] }, on).step.label, "Show your backup codes", "the local engine reads the same rule");
+  assert.equal(localDecide({ points: pts, patterns: [] }, product).step.label, "Turn on two-factor authentication");
+});
+
+test("normalizeAnswer: any answer is held to the contract, and `notes` says what was changed", () => {
+  const pkt = { points: [pt("p1", "changed", "Pro", { detail: "chose Pro in Plan tier" })], patterns: [{ kind: "reconsidering", label: "Plan", support: ["p2", "p1"] }], resolved: [] };
+  const clean = normalizeAnswer({ reading: " weighing Pro monthly against annual ", confidence: "high", step: { act: "compare", basedOn: ["p1"] }, ask: null }, pkt);
+  assert.deepEqual(clean, { reading: "weighing Pro monthly against annual", confidence: "high", step: { label: "See monthly and annual side by side", act: "compare", basedOn: ["p1"] }, ask: null, basedOn: ["p1"], notes: [] });
+  const medium = normalizeAnswer({ reading: "x", confidence: "medium", step: null, ask: "Which?" }, pkt);
+  assert.equal(medium.confidence, "low", "a confidence the contract does not offer is not sure");
+  assert.deepEqual(medium.notes, ['confidence "medium" read as low']);
+  const none = normalizeAnswer({ reading: "about to leave", confidence: "high", step: { label: "Offer a discount", act: "none", basedOn: ["p999"] }, ask: null }, pkt);
+  assert.equal(none.step, null, "a step the product cannot perform is no step: never a button that does nothing");
+  assert.deepEqual(none.basedOn, []);
+  assert.deepEqual(none.notes, ['step "Offer a discount" dropped: no act the product performs']);
+  const worded = normalizeAnswer({ reading: "x", confidence: "low", step: { label: "Compare Pro with current plan before confirming", act: "compare", basedOn: ["p1", "p999", "p2"] }, ask: "Sure?" }, pkt);
+  assert.equal(worded.step.label, "See monthly and annual side by side", "the product's words, never the model's: the click does what the button says");
+  assert.deepEqual(worded.step.basedOn, ["p1", "p2"], "only ids that exist reach the trail");
+  assert.equal(worded.ask, "Sure?", "unsure: the step for a yes and the question for a no both stay");
+  assert.deepEqual(worded.notes, ["the step's words replaced by the product's"]);
+  const sureBoth = normalizeAnswer({ reading: "x", confidence: "high", step: { act: "plans", basedOn: "no list" }, ask: "Which?" }, pkt);
+  assert.equal(sureBoth.ask, null, "sure: the step is shown at once, the question is noise");
+  assert.equal(sureBoth.step.act, "plans");
+  assert.deepEqual(sureBoth.step.basedOn, [], "no list of ids: the trail says it rests on nothing");
+  assert.deepEqual(sureBoth.notes, ["question dropped: sure, and it has a step"]);
+  const bare = normalizeAnswer({ reading: "x", confidence: "low", step: "tfa", ask: "  " }, { points: [] }, { ...product, tfa: () => true });
+  assert.deepEqual(bare.step, { label: "Show your backup codes", act: "tfa", basedOn: [] }, "a bare act is a step; the product's state decides the words");
+  assert.equal(bare.ask, null, "a blank question is no question");
+  const nothing = normalizeAnswer({}, pkt);
+  assert.deepEqual(nothing, { reading: "", confidence: "low", step: null, ask: null, basedOn: [], notes: ['confidence null read as low'] });
+});
+
+test("normalizeAnswer: what the person already settled is not offered again, by its words (the model was told, and does not always keep it)", () => {
+  const pkt = { points: [], patterns: [], resolved: [{ outcome: "rejected", label: "Show the plan comparison", reason: "not-now" }, { outcome: "rejected", label: "changing your plan tier" }, { outcome: "accepted", label: "Download all your invoices" }] };
+  const again = normalizeAnswer({ reading: "deciding between plans", confidence: "low", step: { act: "plans", basedOn: [] }, ask: "Starter or Team?" }, pkt);
+  assert.equal(again.step, null, "the step the person dismissed comes back from the model: it is not put on the table");
+  assert.equal(again.ask, "Starter or Team?", "its question stays");
+  assert.deepEqual(again.notes, ["step dropped: the person already settled it"]);
+  const repeat = normalizeAnswer({ reading: "Changing  your plan tier", confidence: "high", step: { act: "plans", basedOn: [] }, ask: null }, pkt);
+  assert.equal(repeat.reading, "", "a reading dismissed before, word for word (case and spacing aside), is nothing to offer");
+  assert.equal(repeat.step, null, "and its step with it");
+  const taken = normalizeAnswer({ reading: "getting the paperwork together", confidence: "high", step: { act: "invoices", basedOn: [] }, ask: null }, pkt);
+  assert.equal(taken.step, null, "a step the person took a moment ago is not offered again either");
+  assert.equal(taken.reading, "getting the paperwork together", "the reading itself was never settled");
+  const sureSettled = normalizeAnswer({ reading: "changing your plan tier", confidence: "high", step: { act: "plans", basedOn: [] }, ask: "Which plan?" }, pkt);   // sure, and everything it offers was settled before
+  assert.deepEqual([sureSettled.reading, sureSettled.step, sureSettled.ask], ["", null, "Which plan?"], "nothing left to offer: the question is what stays, even from a sure answer");
+  assert.deepEqual(sureSettled.notes, ["step dropped: the person already settled it", "reading dropped: the person already settled it"]);
+  const stepOnly = normalizeAnswer({ reading: "weighing the options", confidence: "high", step: { act: "plans", basedOn: [] }, ask: "Starter or Team?" }, pkt);
+  assert.deepEqual([stepOnly.reading, stepOnly.step, stepOnly.ask], ["weighing the options", null, "Starter or Team?"], "the step settled before, the reading new: the reading stands as a guess and the question is kept for a no");;
+  const fresh = normalizeAnswer({ reading: "looking for their invoices", confidence: "high", step: { act: "invoices", basedOn: [] }, ask: null }, { points: [], patterns: [], resolved: [] });
+  assert.equal(fresh.step.act, "invoices", "nothing settled: the step stands");
+});
+
+test("modelVerdict: an unsure model does not overrule a reading the page can explain", () => {
+  const step = { label: "Export your notes before the plan ends", act: "export", basedOn: ["p9"] };
+  const m = (reading, confidence, step = null, ask = null) => ({ source: "model", reading, confidence, step, ask });
+  const sure = { source: "local", id: "export", reading: "ending the subscription", confidence: "high", step };
+  assert.equal(modelVerdict(sure, m("reconsidering an upgrade to Pro", "low", null, "Switching to Pro, or leaving?")), "keep", "the engine's best reading stays; the model's question is kept for when the assistant asks");
+  assert.equal(modelVerdict(sure, m("about to leave", "high")), "revise", "as sure as the page: the model's reading replaces it");
+  assert.equal(modelVerdict(sure, m("ending the subscription", "low")), "agree", "the same reading, unsure or not");
+  assert.equal(modelVerdict({ ...sure, confidence: "low" }, m("reconsidering an upgrade to Pro", "low")), "revise", "a guess gives way to a guess");
+  assert.equal(modelVerdict({ ...sure, step: null }, m("thinking about the bill", "low", null, "Which?")), "revise", "a reading with no step explains nothing to click: not surer than the model");
+});
+
+test("modelDecide: the answer that reaches the page is the product's (step words, ids that exist, no step the product cannot perform)", async () => {
+  const answers = [
+    '{"reading":"weighing Starter against Team","confidence":"medium","step":{"label":"Compare Starter and Team plans","act":"plans","basedOn":["p1","p77"]},"ask":"Which one?"}',
+    '{"reading":"about to leave","confidence":"high","step":{"label":"Offer a discount","act":"none","basedOn":["p1"]},"ask":null}',
+  ];
+  let i = 0;
+  const fake = async () => new Response(JSON.stringify({ choices: [{ message: { content: answers[i++] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  const pkt = { points: [pt("p1", "considered", "Starter", { context: "Plan tier" })], patterns: [], resolved: [] };
+  const d = await modelDecide(pkt, "story", { model: "m", key: "k", base: "http://x/v1", stream: false, product }, fake);
+  assert.deepEqual([d.reading, d.confidence, d.step, d.ask, d.basedOn], ["weighing Starter against Team", "low", { label: "Show the plan comparison", act: "plans", basedOn: ["p1"] }, "Which one?", ["p1"]]);
+  assert.deepEqual(d.notes, ['confidence "medium" read as low', "the step's words replaced by the product's"]);
+  const dead = await modelDecide(pkt, "story", { model: "m", key: "k", base: "http://x/v1", stream: false }, fake);
+  assert.deepEqual([dead.reading, dead.step, dead.basedOn], ["about to leave", null, []]);
+  assert.deepEqual(dead.notes, ['step "Offer a discount" dropped: no act the product performs']);
 });

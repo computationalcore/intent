@@ -8,6 +8,9 @@
 # starts (the page makes one call at a time), so the whole run takes eight answers. The page cannot
 # see z.ai behind the proxy, so the check arms it with nothink=1 like demo/try.sh does (~3 s an
 # answer; thinking on, 12-36 s). WAIT=<seconds> gives a slow endpoint more rope.
+# What the page did with each answer is on the "on table" line (phase step: the reading and its step at once; reading: a
+# guess; ask: the model's own question) and the "adapter" line says where the answer was held to the contract (engine.js
+# normalizeAnswer). Several runs side by side: python3 test/browser/check-summary.py <run files>.
 # Each flow is measured at its own trigger. The first cue of a flow (a return to a tab, say) opens
 # a moment of its own, card included, and a card that is up swallows what follows; so the steps
 # before the trigger are let by unmeasured (pass: the moment's call lands, the card is dismissed,
@@ -48,14 +51,15 @@ show() {   # $1 = title: this moment's call has landed: print what the assistant
   local started="$SETTLED" t="$WAITED"
   sleep 0.5
   echo "### $1  [model call $started, waited ${t}s]"
-  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return btoa(unescape(encodeURIComponent(JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, words: d && d.reading ? d.reading.split(/\s+/).length : null, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response })))); })()' | python3 -c '
+  str '(() => { const F = window.__fern, d = F.ui.decision, c = document.getElementById("card"), m = F.model; const sent = m.exchange && m.exchange.request ? JSON.parse(m.exchange.request.messages[1].content) : null; return btoa(unescape(encodeURIComponent(JSON.stringify({ phase: F.phase(), model: m.error ? "ERROR " + m.error : d && (d.revised ? "revised the local reading" : d.modelAgreed ? "agreed with the local reading" : d.modelSays ? d.modelSays : m.busy ? "still busy" : "no answer applied"), notes: d && d.notes, ms: m.exchange && m.exchange.ms, local: d && d.local ? d.local.reading : null, reading: d && d.reading, confidence: d && d.confidence, words: d && d.reading ? d.reading.split(/\s+/).length : null, step: d && d.step && d.step.label, act: d && d.step && d.step.act, cited: d && d.step && d.step.basedOn, ask: d && d.ask, shown: !c.hidden, trail: F.ui.stepS ? F.ip.explain(F.ui.stepS) : null, sent, raw: m.exchange && m.exchange.response })))); })()' | python3 -c '
 import base64,json,sys
 d=json.loads(base64.b64decode(sys.stdin.read().strip()))
 print("  model     :", d["model"], ("(" + str(round(d["ms"]/1000)) + " s)") if d.get("ms") else "")
 if d.get("local"): print("  local had :", d["local"])
 print("  on table  :", d["reading"], "| confidence:", d["confidence"], "| words:", d["words"], "| phase:", d["phase"], "| card shown:", d["shown"])
 print("  step      :", d["step"], "| act:", d["act"], "| cited ids kept:", d["cited"])
-if d.get("ask"): print("  ask       :", d["ask"])
+if d.get("ask"): print("  ask       :", d["ask"] + ("   [on the page]" if d.get("phase") == "ask" else ""))
+if d.get("notes"): print("  adapter   :", "; ".join(d["notes"]))
 if d.get("trail"): print("  trail     :", d["trail"])
 print("  raw answer:", (d.get("raw") or "")[:500].replace(chr(10), " "))
 s = d.get("sent") or {}
@@ -89,7 +93,7 @@ calm; ab hover "input[value=starter]" >/dev/null; ab wait 1700 >/dev/null; ab ho
 show "6. rested on Starter and Team without choosing, went to Billing"
 dismiss
 calm; for t in plan security plan billing plan security; do ab click "#tab-$t" >/dev/null; ab wait 320 >/dev/null; done; ab wait 700 >/dev/null
-show "7. going in circles (the local engine has nothing here and asks)"
+show "7. going in circles among sections already read (a loop: the engine re-offers a re-read reading, or asks)"
 dismiss
 ab press Escape >/dev/null; ab click "#ask-fern" >/dev/null; ab wait 200 >/dev/null; ab fill "#say-input" "I want to lower the bill but keep my notes" >/dev/null; ab press Enter >/dev/null
 show "8. said: I want to lower the bill but keep my notes"

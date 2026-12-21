@@ -45,6 +45,12 @@ time, at most one every 3 s, and a 30 s rest after any error (quota, rate limit,
   purpose** (the premise leaves the story and the suggestion built on it goes).
 - **Every step explains itself.** "How was this picked?" lists exactly the points the
   reading rests on, in the order they happened.
+- **A plugged-in model is held to the same rules** (`engine.js`, `contract()` and
+  `normalizeAnswer()`): its reading is a few words that finish "Looks like you're ..."; its
+  step is one of the page's own steps, in the page's own words (the click does what the
+  button says); what you settled before, it does not offer again, word for word. Unsure and
+  with nothing to offer, it asks you its question, cursor in the line; unsure, it does not
+  overrule a reading the page can explain.
 
 ## What to try
 
@@ -63,8 +69,12 @@ time, at most one every 3 s, and a 30 s rest after any error (quota, rate limit,
 The developer inspector (right column on a desktop, folded under the page on a phone),
 tab **Decision**: base URL, model, key of any OpenAI-compatible chat endpoint, "Use the
 model". The key stays in this tab's memory and goes nowhere else. The page sends the
-library's `narrative()` and `packet()` (shapes included) with a system prompt that asks for
-`{ reading, confidence, step: { label, basedOn }, ask }`; whatever the model cites is kept
+library's `narrative()` and `packet()` (shapes included) with a system prompt that is the
+page's framing plus one contract (`engine.js` `contract()`): `{ reading, confidence, step: { act,
+basedOn } | null, ask }`, at most 8 words, "high" or "low", unsure = the step for a yes and
+the question for a no. Whatever comes back is held to it (`normalizeAnswer`): the step's words
+are the page's, a step the page cannot perform is no step, and what the person settled before is
+not offered again. What the model cites is kept
 to ids that really exist (`sanitizeProposal`), so the trail can only list what happened. A
 model citing made-up ids gets the honest empty trail; a model answering prose (or nothing)
 makes the page fall back to the local engine and say so. The model never replaces what the

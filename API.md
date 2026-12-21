@@ -190,12 +190,18 @@ that guess cheap to show, cheap to correct and cheap to ignore:
 
 ## Plugging a model
 
-Send `narrative()` and `packet()` to any model; ask for `{ reading, confidence, step: { label,
-basedOn }, ask }` (the demo's `engine.js` has the system prompt and an OpenAI-compatible
-adapter). Run what comes back through `sanitizeProposal(output, packet)` before
-`propose()`: unknown `basedOn` ids are dropped, so `explain()` can only ever list what
+Send `narrative()` and `packet()` to any model; ask for `{ reading, confidence, step: { act,
+basedOn } | null, ask }` (the demo's `engine.js` has the contract, `contract()`, and an
+OpenAI-compatible adapter). Run what comes back through `sanitizeProposal(output, packet)`
+before `propose()`: unknown `basedOn` ids are dropped, so `explain()` can only ever list what
 actually happened, and a proposal citing nothing real gets the honest trail "this
-suggestion did not use anything you did on this page". For a classifier, `features()` gives
+suggestion did not use anything you did on this page". Hold the answer to your contract in
+code as well as in the prompt: the demo's `normalizeAnswer()` reads any confidence it was not
+offered as "low", drops a step its product cannot perform, and drops a reading or step whose
+words are already in `packet.resolved` (settled before: never again). Measured on
+2026-12-20, `glm-5.3-flash`: 6-7 answers of 20 a run named a step the product could not
+perform, and an unsure model sent back the step the person had just dismissed in 3 of 3
+such moments. For a classifier, `features()` gives
 the counts (views, returns, shapes per kind, cues fired) without a single word of content.
 
 ## In Node

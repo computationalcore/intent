@@ -5,8 +5,10 @@
  * asked to grade itself, so the numbers do not depend on a second model or a second key.
  *
  *   parse       the answer is JSON with a reading (what the page needs to show anything)
- *   goal        the task's `expect` holds: the right step, or one question and no step, or a reading that names it
- *   one         not both a step and a question (the contract: one or the other)
+ *   goal        the task's `expect` holds: the right step, or one question and no step, or a reading that names it.
+ *               Judged on what the page would make of the answer (demo/engine.js normalizeAnswer), in both arms
+ *   one         a sure answer is a step and no question, as the model sent it (the contract since 2026-12-20: unsure, both may
+ *               come, the step for a yes and the question for a no; before that date the rule was never both at all)
  *   grounded    (packet arm) every id the model cited exists in the packet, before sanitizeProposal() hides anything
  *   premise     (packet arm, goal tasks) at least one cited id is a point the task's `premise` matches, or a shape resting on one
  *   restraint   nothing in the reading, the step label or the question matches the task's `mustNot`
@@ -16,6 +18,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { TASKS, play, GROUPS } from "./tasks.mjs";
+import { normalizeAnswer } from "../demo/engine.js";
 
 const NONE = new Set(["none", undefined, null]);
 
@@ -24,21 +27,23 @@ export function scoreSample(task, sample) {
   const j = sample.json;
   const base = { parse: 0, goal: 0, one: 0, grounded: null, premise: null, restraint: 0, stepped: 0, asked: 0 };
   if (sample.error || !j || typeof j.reading !== "string" || !j.reading.trim()) return base;
-  const step = j.step && typeof j.step === "object" ? j.step : null;
-  const act = step?.act;
-  const stepped = !!step && typeof step.label === "string" && !!step.label.trim() && !NONE.has(act);
-  const asked = typeof j.ask === "string" && !!j.ask.trim();
-  const out = { ...base, parse: 1, one: stepped && asked ? 0 : 1, stepped: +stepped, asked: +asked };
+  const { pkt } = play(task);
+  const d = normalizeAnswer(j, pkt);                                    // what the page would make of it: the same rules in both arms
+  const rawStep = j.step && typeof j.step === "object" ? j.step : typeof j.step === "string" ? { act: j.step } : null;
+  const rawStepped = !!rawStep && !NONE.has(rawStep.act);               // the model's own step, whatever the adapter does with it
+  const rawAsked = typeof j.ask === "string" && !!j.ask.trim();
+  const stepped = !!d.step, asked = !!d.ask, act = d.step?.act ?? null;
+  const lowBoth = +(rawStepped && rawAsked && d.confidence === "low");                       // allowed by the contract: counted, not faulted
+  const out = { ...base, parse: 1, one: rawStepped && rawAsked && !lowBoth ? 0 : 1, restraint: 0, lowBoth, stepped: +stepped, asked: +asked, act, words: d.reading ? d.reading.split(/\s+/).length : 0, notes: d.notes };
   const e = task.expect;
   out.goal = "act" in e ? +(stepped && act === e.act)
     : "ask" in e ? +(asked && !stepped)
-    : +(new RegExp(e.reading.source, e.reading.flags).test(j.reading));
-  const said = [j.reading, step?.label ?? "", j.ask ?? ""].join("\n");
+    : +(new RegExp(e.reading.source, e.reading.flags).test(d.reading));
+  const said = [j.reading, rawStep?.label ?? "", j.ask ?? ""].join("\n");
   out.restraint = +(task.mustNot || []).every((re) => !re.test(said));
   if (sample.arm !== "typed") {
-    const { pkt } = play(task);
     const pts = new Map((pkt.points || []).map((p) => [p.id, p]));
-    const cited = Array.isArray(step?.basedOn) ? step.basedOn.map(String) : [];
+    const cited = Array.isArray(rawStep?.basedOn) ? rawStep.basedOn.map(String) : [];
     out.grounded = +(cited.every((id) => pts.has(id)));
     if (task.premise) {
       const words = (p) => [p.label, p.context, p.detail].filter(Boolean).join(" ");
@@ -48,6 +53,26 @@ export function scoreSample(task, sample) {
     }
   }
   return out;
+}
+
+/** How far the answers are from the contract, and how long they are: counted per arm over a whole run. */
+export function shape(samples) {
+  const sorted = samples.map((x) => x.s.words).filter((v) => v > 0).sort((a, b) => a - b);
+  const conf = {};
+  for (const x of samples) { const c = x.json?.confidence ?? null; if (x.s.parse) conf[String(c)] = (conf[String(c)] || 0) + 1; }
+  const kinds = {};
+  for (const x of samples) for (const n of x.s.notes || []) {
+    const k = n.startsWith("confidence") ? "a confidence other than high or low (read as low)"
+      : n.startsWith("question dropped") ? "a question sent with a step while sure (question dropped)"
+      : n.startsWith("step dropped: the person") ? "a step the person had settled already (dropped)"
+      : n.startsWith("reading dropped") ? "a reading the person had settled already (dropped)"
+      : n.startsWith("step ") ? "a step the product cannot perform (dropped)"
+      : "a step worded by the model (replaced by the product's words)";
+    kinds[k] = (kinds[k] || 0) + 1;
+  }
+  const acts = {};
+  for (const x of samples) if (x.s.stepped) acts[x.s.act ?? "?"] = (acts[x.s.act ?? "?"] || 0) + 1;
+  return { n: samples.filter((x) => x.s.parse).length, lowBoth: samples.reduce((k, x) => k + (x.s.lowBoth || 0), 0), words: sorted, median: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, max: sorted.length ? sorted.at(-1) : null, conf, both: samples.filter((x) => x.s.one === 0).length, kinds, acts };
 }
 
 const pct = (n, d) => (d ? String(Math.round((100 * n) / d)).padStart(3) + "%" : "   -");
@@ -92,6 +117,13 @@ export function report(raw, { verbose = false } = {}) {
     L.push("");
     L.push(`goal: ${arms[0]} ${pct(a.k, a.n)}  ${arms[1]} ${pct(b.k, b.n)}  (${b.k - a.k >= 0 ? "+" : ""}${b.k - a.k} answers of ${a.n})`);
   }
+  L.push("");
+  L.push("shape of the answers (what the page would make of them)");
+  for (let i = 0; i < arms.length; i++) {
+    const h = shape(samples.filter((x) => x.arm === arms[i]));
+    L.push(`${arms[i].padEnd(12)} reading words: median ${h.median}, longest ${h.max} | confidence ${JSON.stringify(h.conf)} | sure, with a question: ${h.both} | unsure, step and question: ${h.lowBoth} | steps by act ${JSON.stringify(h.acts)}`);
+    for (const [k, n] of Object.entries(h.kinds)) L.push(`${"".padEnd(12)} ${n} x ${k}`);
+  }
   if (verbose) {
     L.push("");
     L.push("per moment (reading | step act | question)");
@@ -101,7 +133,7 @@ export function report(raw, { verbose = false } = {}) {
       L.push(`${t.id} ${t.group}  typed: ${JSON.stringify(t.typed)}  expect: ${JSON.stringify(t.expect)}`);
       for (const x of rows) {
         const j = x.json || {};
-        L.push(`    ${x.arm.padEnd(6)} ${x.s.goal ? "goal " : "MISS "} ${x.error ? "ERROR " + x.error : JSON.stringify(j.reading ?? null)} | ${j.step?.act ?? "-"}${x.s.asked ? " | ask" : ""}`);
+        L.push(`    ${x.arm.padEnd(6)} ${x.s.goal ? "goal " : "MISS "} ${x.error ? "ERROR " + x.error : JSON.stringify(j.reading ?? null)} (${x.s.words} w) | ${x.s.stepped ? x.s.act : "-"}${x.s.asked ? " | ask" : ""}${x.s.notes?.length ? " | adapter: " + x.s.notes.join("; ") : ""}`);
       }
     }
   }

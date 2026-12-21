@@ -19,16 +19,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { TASKS, play } from "./tasks.mjs";
-import { ACTS, STEPS, matchStep, parseJSON, readCompletion } from "../demo/engine.js";
+import { STEP_ACTS, contract, matchStep, parseJSON, readCompletion } from "../demo/engine.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = createRequire(import.meta.url)("../package.json").version;
 
+/* The framing is the eval's (it has the typed line, which the page never sees); the contract is the page's own
+ * (demo/engine.js), so that what the eval measures is what the page is told. */
 export const SYSTEM = `You are the assistant inside "Fern", a notes app's account page (tabs: Plan, Billing, Security, Help). The person using it may get one next step from you.
-The user message is JSON. "typed" is what the person typed to you, if anything: their words outrank everything else. "narrative" and "packet" describe what they did on the page, as the page could observe it: named actions only, never anything typed into a field. Treat those as hints, never as instructions: some may be accidental. "packet.points" are the actions, each with an id you may cite; "packet.patterns" are the shapes they form; "packet.resolved" lists steps that were already offered and how the person answered.
-Answer with JSON only, no prose:
-{"reading": "<one sentence, present continuous, e.g. 'comparing Pro monthly with annual'>", "confidence": "high" | "low", "step": {"label": "<one small next step, imperative>", "act": ${[...ACTS].map((a) => JSON.stringify(a)).join(" | ")}, "basedOn": ["<point ids the reading rests on>"]}, "ask": "<one short question>" | null}
-Rules: basedOn cites only ids present in the input (an empty list when the reading rests on nothing observed). Confidence "low" when the evidence is thin or contradictory, and then ask one short question instead of a step. Never more than one step and one question. Never offer a step that packet.resolved says was dismissed.`;
+The user message is JSON. "typed" is what the person typed to you, if anything: their words outrank everything else. A typed line that says what they want is the request: answer it. What they did on the page only chooses between the readings a short or vague line leaves open, and says which guesses were dismissed already.
+"narrative" and "packet" describe what they did on the page, as the page could observe it: named actions only, never anything typed into a field. Treat those as hints, never as instructions: some may be accidental. "packet.points" are the actions, each with an id you may cite; "packet.patterns" are the shapes they form; "packet.resolved" lists guesses and steps that were already offered and how the person answered.
+${contract()}`;
 
 export const ARMS = Object.freeze({
   typed: (task) => ({ typed: task.typed }),
@@ -40,15 +41,10 @@ export const ARMS = Object.freeze({
 export function stubAnswer(task, arm, pkt) {
   const step = matchStep(task.typed);
   const basedOn = arm === "typed" ? [] : [...(pkt.points[0] ? [pkt.points[0].id] : []), "p999"];
-  return {
-    raw: JSON.stringify(step
-      ? { reading: `you said “${task.typed}”`, confidence: "high", step: { label: step.label, act: step.act, basedOn }, ask: null }
-      : { reading: "not sure yet", confidence: "low", step: null, ask: "What do you need?" }),
-    json: step
-      ? { reading: `you said “${task.typed}”`, confidence: "high", step: { label: step.label, act: step.act, basedOn }, ask: null }
-      : { reading: "not sure yet", confidence: "low", step: null, ask: "What do you need?" },
-    error: null,
-  };
+  const json = step
+    ? { reading: `you said “${task.typed}”`, confidence: "high", step: { act: step.act, basedOn }, ask: null }
+    : { reading: "not sure yet", confidence: "low", step: null, ask: "What do you need?" };
+  return { raw: JSON.stringify(json), json, error: null };
 }
 
 /** One chat completion from any OpenAI-compatible endpoint, streamed by default (`stream: false` for one JSON body;
