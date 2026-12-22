@@ -1,4 +1,4 @@
-# @jbvsmo/intent — API (v0.3.0)
+# @jbvsmo/intent — API (v0.4.0)
 
 Zero-dependency browser ESM. One instance per tab. Everything stays in memory for the
 life of the tab; `clear()` and `destroy()` are public.

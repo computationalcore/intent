@@ -1,6 +1,6 @@
 {
   "name": "@jbvsmo/intent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dep implicit prompt library for intent management",
   "license": "MIT",
   "type": "module",

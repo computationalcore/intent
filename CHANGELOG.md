@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-21)
+
+The library can take a suggestion back (`withdraw()`), keeps what a shape rests on when the packet is full, and its
+docs say how to hold a model's answer to a contract in code. The demo page (in the repository, not in the package)
+gets one contract with a model and page rules that keep the person's word above it; measured against the real model
+and in an eval on three models (`glm-5.3-flash`, `glm-5.3`, `glm-4.7`).
 
 - demo: **the contract with a model is one text, and the page holds every answer to it** (`contract()` and
   `normalizeAnswer()` in `demo/engine.js`; `eval/run.mjs` sends the same contract). The reading is a few words that
