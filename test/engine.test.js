@@ -71,6 +71,15 @@ test("contract: one text for the page and the eval; a few words, two confidences
   assert.ok(STEP_ACTS.every((a) => a !== "none") && STEP_ACTS.length === 7);
 });
 
+test("contract: a guess needs something behind it; one look with nothing said backs none (thin moments: the model asked from the line alone and stepped once it had the trail, measured 2026-12-20/21; fixed 2026-12-22, 4 of 4 in 3 of 3 runs)", () => {
+  assert.match(contract(), /A guess needs something behind it: a pattern in packet\.patterns, something they chose or changed, a return to something they read, or their words/);
+  assert.match(contract(), /only opened and looked, once each, and said nothing that states what they want, there is no guess to confirm/);
+  assert.match(contract(), /"low", "step": null, and one short question/);
+  // The handoff's first line ("packet.patterns is empty and they said nothing that states what they want") was measured first and
+  // moved nothing: the model reads one section as enough for a guess, and three ambiguous moments have no pattern either.
+  assert.ok(!/packet\.patterns is empty and they said nothing/.test(contract()), "the condition is what backs a guess, not the shape list alone");
+});
+
 test("productStep: the words on the button are the product's; two-factor on gives the backup codes; an act it does not perform is no step", () => {
   assert.deepEqual(productStep("compare", {}), { label: "See monthly and annual side by side", act: "compare", basedOn: [] });
   assert.deepEqual(productStep("export", {}, ["p9"]), { label: "Export your notes before the plan ends", act: "export", basedOn: ["p9"] });

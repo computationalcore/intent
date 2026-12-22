@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- demo: **a guess needs something behind it** (one line in the contract, `contract()` in `demo/engine.js`): a pattern in
+  `packet.patterns`, something they chose or changed, a return to something they read, or their words. When they only
+  opened and looked, once each, and said nothing that states what they want, the answer is "low", `step: null` and one
+  short question, which the page asks. Measured on the eval's four thin moments, where the model asked from the typed
+  line alone (3.8 of 4) and offered a step once it also had the trail (1 to 3 of 4): now 4 of 4 in 3 of 3 runs on
+  `glm-5.3-flash` (3 runs before: 3, 3, 2) and 3 of 4 in 2 of 2 runs on `glm-5.3` (2 of 4 before); the ambiguous,
+  answered and restraint counts did not fall in any run. The handoff's first line, "`packet.patterns` is empty and they
+  said nothing that states what they want", was measured first and moved nothing (thin 3, 3, 2): the model reads one
+  section as enough for a guess, and three ambiguous moments have no pattern either. On the live page (9 runs against
+  6 on 12-20/21 and 3 on the old contract the same hour): the model's own question 15 of 72 moments (5 of 48, 1 of 24),
+  guesses 29 (24, 14), sure steps 10 (7, 3), the page's reading kept 18 (12, 6). To watch: on moment 1 the sure step was
+  `plans` 5 of 9 and `compare` 4 of 9 (8 of 9 `compare` on the old contract); on moment 5 a sure model overruled the
+  page's reading in 2 of 9 runs (0 of 9). Raw files: `eval/results/raw-*-20261222-thin{A,B}-run*.json`.
+
 ## 0.4.0 (2026-12-21)
 
 The library can take a suggestion back (`withdraw()`), keeps what a shape rests on when the packet is full, and its
