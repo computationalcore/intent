@@ -302,6 +302,35 @@ test("retract reaches a point the cap evicted but a shape still rests on (by id,
   assert.equal(core.retract("considered", { label: "Nobody" }), null);
 });
 
+test("undoing a point the cap evicted leaves the reasons of every other suggestion alone", () => {
+  const { core } = setup({ maxPoints: 5 });
+  const clicks = [];
+  for (let i = 0; i < 5; i++) clicks.push(core.record("clicked", { label: "Button " + i }));
+  const starter = core.record("considered", { label: "Starter", context: "Plan tier" });
+  const team = core.record("considered", { label: "Team", context: "Plan tier" });          // a shape: evicted, still citable
+  const other = core.propose({ id: "other", label: "Other", basedOn: [clicks[3].id, clicks[4].id] });
+  const settled = core.propose({ id: "settled", label: "Settled", basedOn: [starter.id, team.id] });
+  core.accept(settled);
+  const plan = core.propose({ id: "plan", label: "Compare plans", basedOn: [starter.id, team.id] });
+  core.retract(starter.id);
+  assert.equal(core.explain(other), "How this was picked: you clicked Button 3 and Button 4.", "it never cited the undone point");
+  assert.equal(core.explain(settled), "How this was picked: you looked at Starter and Team in Plan tier.", "already answered: its trail stays as it was");
+  assert.equal(core.explain(plan), "How this was picked: you looked at Team in Plan tier.", "still on the table: it loses the undone point");
+  assert.deepEqual(plan.basedOn, [team.id], "and the handle says so too");
+});
+
+test("'accidental' takes back every premise, also the ones the cap evicted", () => {
+  const { core } = setup({ maxPoints: 5 });
+  for (let i = 0; i < 5; i++) core.record("clicked", { label: "Button " + i });
+  const starter = core.record("considered", { label: "Starter", context: "Plan tier" });
+  const team = core.record("considered", { label: "Team", context: "Plan tier" });
+  const taken = [];
+  core.on("retract", (p) => taken.push(p.label));
+  core.reject(core.propose({ id: "plan", label: "Compare plans", basedOn: [starter.id, team.id] }), "accidental");
+  assert.deepEqual(taken, ["Starter", "Team"]);
+  assert.deepEqual(core.patterns(), [], "nothing is left for the shape to rest on");
+});
+
 test("packet.patterns[].evidence: a shape's support as public points, even when the cap keeps them out of points", () => {
   const { core } = setup({ maxPoints: 4 });
   for (let i = 0; i < 4; i++) core.record("changed", { label: "Option " + i, detail: "set Option " + i });

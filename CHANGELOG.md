@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Undoing an action the packet had already dropped no longer takes a reason away from other suggestions. Suggestions
+  already answered keep their trail, a live one loses the undone point from `basedOn` too, and `accidental` takes back
+  every premise.
+
 ## 0.4.0 (2026-12-21)
 
 The library can take a suggestion back (`withdraw()`), keeps what a shape rests on when the packet is full, and its
