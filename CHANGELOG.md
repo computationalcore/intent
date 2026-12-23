@@ -10,6 +10,13 @@
 - **a number, a date or a time is recorded as filled in, no longer with its value** ("filled in Birthday", before "set
   Birthday to 1961-07-09"). Where the value is no secret, `data-signal-value` on the field or around it brings it back:
   "set Seats to 3". Sliders and color fields are unchanged.
+- "was not on purpose" works with the suggestion's id as well as its handle, and takes every occurrence of its points
+  out of the story, not one.
+- `retract(kind, fields)` finds the choice by its `detail`; without one it takes the latest that fits (before: the
+  first, so undoing "Starter" could remove "Pro"). Long selections and statements are found too.
+- "weighed Starter and Team before choosing" is said only when the change was in that group, not after any change.
+- `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
+  open all day keeps seeing new ones (before: none after the first 200).
 
 ## 0.4.1 (2026-12-24)
 

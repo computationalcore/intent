@@ -421,3 +421,49 @@ test("retract: an undone action leaves the trail; a repeated one loses one of it
   core.retract("pinned", { label: "Florence", context: "Italy" });
   assert.deepEqual(seen, ["Venice", "zoom in", "zoom in", "Florence"]);
 });
+
+test("retract: the choice that was undone, by its detail; without one, the latest", () => {
+  const { core } = setup();
+  const choose = (v) => core.record("changed", { label: "Plan", detail: "chose " + v + " in Plan" });
+  const details = () => core.packet().points.map((p) => p.detail);
+  choose("Pro"); choose("Team"); choose("Starter");
+  assert.equal(core.retract("changed", { label: "Plan", detail: "chose Pro in Plan" }).detail, "chose Pro in Plan");
+  assert.deepEqual(details(), ["chose Team in Plan", "chose Starter in Plan"]);
+  assert.equal(core.retract("changed", { label: "Plan", detail: "chose Pro in Plan" }), null, "a detail that is not there takes nothing else");
+  assert.equal(core.retract("changed", { label: "Plan" }).detail, "chose Starter in Plan");
+  assert.deepEqual(details(), ["chose Team in Plan"]);
+});
+
+test("retract: a long selection and a long statement are found by the words they were recorded with", () => {
+  const { core } = setup();
+  const span = "the refund is paid back to the card you used within five days", said = "I want to lower the bill without losing any of the notes I took last year";
+  core.record("selected", { label: span }); core.record("stated", { label: said });
+  assert.ok(core.retract("selected", { label: span }));
+  assert.ok(core.retract("stated", { label: said }));
+  assert.deepEqual(labels(core), []);
+});
+
+test("not on purpose: by id or by handle, all of a repeated action goes, and only its own suggestion loses it", () => {
+  for (const by of ["handle", "id"]) {
+    const { core } = setup();
+    const kept = core.record("clicked", { label: "Invoices" });
+    let zoom; for (let i = 0; i < 3; i++) zoom = core.record("clicked", { label: "zoom in" });
+    const s = core.propose({ id: "map", label: "Open the big map", basedOn: [zoom.id] });
+    const other = core.propose({ id: "bill", label: "Show the invoice", basedOn: [kept.id] });
+    assert.equal(core.reject(by === "id" ? "map" : s, "accidental"), true);
+    assert.deepEqual(labels(core), ["Invoices"], by);
+    assert.equal(core.explain(other), "How this was picked: you clicked Invoices.");
+  }
+});
+
+test("retract: a point the cap evicted takes nothing from a suggestion that never used it", () => {
+  const { core } = setup({ maxPoints: 2 });
+  const rest = core.record("considered", { label: "Starter" });
+  core.record("clicked", { label: "Invoices" });
+  const last = core.record("clicked", { label: "Refunds" });       // the cap drops the rest
+  const s = core.propose({ id: "refund", label: "Start a refund", basedOn: [last.id] });
+  const of = core.propose({ id: "plans", label: "Show the plans", basedOn: [rest.id] });
+  assert.equal(core.retract(rest.id).label, "Starter");
+  assert.equal(core.explain(s), "How this was picked: you clicked Refunds.");
+  assert.deepEqual([of.basedOn, core.auditTrail(of).total], [[], 0], "the one that did use it loses it");
+});

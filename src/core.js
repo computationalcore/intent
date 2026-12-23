@@ -151,6 +151,7 @@ export function createCore(options = {}) {
   };
   const now = o.now;
   const weightOf = (kind) => defs[kind]?.weight ?? 1;
+  const labelMax = (kind) => (kind === "selected" ? o.maxSelection : kind === "stated" ? o.maxStatement : o.maxLabel);
   // a section read again because its view was left and returned to is the weakest fact there is
   const sectionReread = (p) => p.kind === "reread";
   const rankOf = (p) => [weightOf(p.kind), p.count > 1 ? 1 : 0, p.at];
@@ -207,7 +208,7 @@ export function createCore(options = {}) {
   function record(kind, fields = {}) {
     if (!defs[kind]) throw new TypeError("intent: unknown point kind " + kind);
     expire();
-    const label = clip(norm(fields.label), kind === "selected" ? o.maxSelection : kind === "stated" ? o.maxStatement : o.maxLabel);
+    const label = clip(norm(fields.label), labelMax(kind));
     if (!label) return null;                                  // an unnamed target carries no meaning: dropped
     const context = clip(norm(fields.context), o.maxLabel) || undefined;
     const detail = fields.detail ? clip(norm(fields.detail), o.maxLabel * 2) : undefined;
@@ -410,9 +411,9 @@ export function createCore(options = {}) {
   }
   /** Rejection is data, even for something never proposed through us: reject({ id, label }, why). */
   function reject(ref, reason) {
-    const prem = typeof ref === "object" && ref ? snapshots.get(String(ref.id)) : null;   // "was not on purpose": the premises go too
+    const prem = [...(snapshots.get(String(typeof ref === "object" && ref ? ref.id : ref)) || [])];   // "was not on purpose": the premises go too
     const out = rejectInner(ref, reason);
-    if (out && reason === "accidental" && prem) for (const p of prem) retract(p.id);
+    if (out && reason === "accidental") for (const p of prem) while (retract(p.id));      // every time it happened
     return out;
   }
   function rejectInner(ref, reason) {
@@ -443,19 +444,21 @@ export function createCore(options = {}) {
 
   /** Take a point back: the user undid it (unpinned a city, unticked a box).
    *  Accepts a point id, or a kind with the same fields it was recorded with.
+   *  Without the detail, the latest one that fits.
    *  A point recorded several times loses one; it is gone when the last one is taken back. */
   function retract(ref, fields = {}) {
     expire();
     let p = null;
     if (typeof ref === "object" && ref) ref = ref.id;
     const byId = !Object.keys(fields).length && typeof ref === "string" && /^p\d+$/.test(ref);
-    if (byId) p = pts.find((q) => q.id === ref) || null;
-    else {
-      const label = clip(norm(fields.label), o.maxLabel), context = clip(norm(fields.context), o.maxLabel) || undefined;
-      p = pts.find((q) => q.kind === ref && q.label === label && (q.context || "") === (context || "")) || null;
+    if (!byId) {                                            // by its words: the latest that fits, wherever it is still held
+      const label = clip(norm(fields.label), labelMax(ref)), context = clip(norm(fields.context), o.maxLabel), detail = clip(norm(fields.detail), o.maxLabel * 2);
+      const fits = (q) => q.kind === ref && q.label === label && (q.context || "") === context && (!detail || q.detail === detail);
+      ref = (shapes.lastMatching(fits) || pts.filter(fits).pop())?.id;
     }
+    p = pts.find((q) => q.id === ref) || null;
     if (!p) {                                               // a point the packet's cap evicted but a shape still rests on
-      const o2 = byId ? shapes.last(String(ref)) : shapes.lastMatching(ref, clip(norm(fields.label), o.maxLabel), clip(norm(fields.context), o.maxLabel) || null);
+      const o2 = shapes.last(String(ref));
       if (!o2) return null;
       shapes.forget(o2.id);
       const out = { id: o2.id, kind: o2.kind, label: o2.label, ...(o2.context ? { context: o2.context } : {}), ...(o2.detail ? { detail: o2.detail } : {}) };

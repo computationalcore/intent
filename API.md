@@ -92,9 +92,9 @@ In `explain()`, a run of the same kind is listed once: *"you looked at Venice an
 Florence, pinned Rome"*. The list wording is `phrases["group:<kind>"]`, or derived from
 the kind's own wording.
 
-**Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context })`,
+**Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context, detail })`,
 takes a point back when the user undoes the action, so the trail never claims something
-that is no longer true. A point recorded several times loses one; suggestions still on
+that is no longer true. Without `detail` it is the latest one that fits. A point recorded several times loses one; suggestions still on
 the table lose it too.
 
 **Your own kinds.** A product has its own vocabulary (pins, exclusions, places explored).

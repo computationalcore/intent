@@ -437,3 +437,31 @@ test("hover: a pointer resting on what it just clicked is not a hover rest", () 
   page.advance(1500);
   assert.deepEqual(points(core).filter((p) => p[0] === "considered").map((p) => p[1]), ["Team"], "resting on something else still counts");
 });
+
+test("stop: what was still waiting to be recorded is dropped", () => {
+  const { page, core, c } = setup();
+  const sel = el(), link = el();
+  page.controls.set(sel, ctl(sel, { type: "select", label: "Plan", value: "Pro" }));
+  page.actions.set(link, { label: "FAQ", context: null, nav: null, link: true });
+  page.sel = { text: "refund policy", container: el(), context: null };
+  page.change(sel); page.click(link); page.fire("selectionchange");
+  assert.equal(page.timers.size, 3);
+  const before = JSON.stringify(core.packet());
+  c.stop();
+  assert.equal(page.timers.size, 0, "nothing keeps running");
+  page.advance(5000);
+  assert.equal(JSON.stringify(core.packet()), before);
+});
+
+test("reading: sections that left the page are let go, so a page open all day still sees new ones", () => {
+  const { page, core } = setup({ maxSections: 20 });
+  const show = (s) => { page.sectionList = [s]; page.go("View " + s.label); page.show(s.el, true); page.advance(1500); };
+  const first = { el: el(), label: "Section 0", context: null };
+  show(first);
+  for (let i = 1; i < 500; i++) show({ el: el(), label: "Section " + i, context: null });
+  assert.equal(page.observers.size, 1, "only what is on the page is watched");
+  assert.deepEqual(points(core).filter((p) => p[0] === "read").at(-1), ["read", "Section 499", null, null]);
+  const seen = []; core.on("point", (p) => seen.push([p.kind, p.label]));
+  show(first);                                             // the same element comes back
+  assert.deepEqual(seen.at(-1), ["reread", "Section 0"], "and is known again");
+});
