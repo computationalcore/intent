@@ -103,7 +103,7 @@ Rules:
 - confidence is "high" or "low", nothing else. Unsure, or the evidence thin or contradictory: "low".
 - "high": one step that helps with the reading, and "ask" is null. The page shows the reading and the step at once.
 - "low": the page shows the reading as a guess to confirm. Send the step that follows if the person confirms it (null when none of the acts helps) and one short question for if they do not.
-- A guess needs something behind it: a pattern in packet.patterns, something they chose or changed, a return to something they read, or their words. When they only opened and looked, once each, and said nothing that states what they want, there is no guess to confirm: "low", "step": null, and one short question.
+- When they only opened and looked, once each, and said nothing that states what they want, there is no guess to confirm: "low", "step": null, and one short question.
 - step.act is one of the acts listed. The page shows the step in its own words and does exactly that when chosen. When none of them helps: "step" is null.
 - step.basedOn cites only ids present in the input, the ones the reading rests on; [] when it rests on nothing observed.
 - What the person dismissed they do not want: never offer it again. One they called "not what they meant" was a wrong guess: do not read what they did as leading to it.`;

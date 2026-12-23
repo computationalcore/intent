@@ -2,19 +2,36 @@
 
 ## Unreleased
 
-- demo: **a guess needs something behind it** (one line in the contract, `contract()` in `demo/engine.js`): a pattern in
-  `packet.patterns`, something they chose or changed, a return to something they read, or their words. When they only
-  opened and looked, once each, and said nothing that states what they want, the answer is "low", `step: null` and one
-  short question, which the page asks. Measured on the eval's four thin moments, where the model asked from the typed
-  line alone (3.8 of 4) and offered a step once it also had the trail (1 to 3 of 4): now 4 of 4 in 3 of 3 runs on
-  `glm-5.3-flash` (3 runs before: 3, 3, 2) and 3 of 4 in 2 of 2 runs on `glm-5.3` (2 of 4 before); the ambiguous,
-  answered and restraint counts did not fall in any run. The handoff's first line, "`packet.patterns` is empty and they
-  said nothing that states what they want", was measured first and moved nothing (thin 3, 3, 2): the model reads one
-  section as enough for a guess, and three ambiguous moments have no pattern either. On the live page (9 runs against
-  6 on 12-20/21 and 3 on the old contract the same hour): the model's own question 15 of 72 moments (5 of 48, 1 of 24),
-  guesses 29 (24, 14), sure steps 10 (7, 3), the page's reading kept 18 (12, 6). To watch: on moment 1 the sure step was
-  `plans` 5 of 9 and `compare` 4 of 9 (8 of 9 `compare` on the old contract); on moment 5 a sure model overruled the
-  page's reading in 2 of 9 runs (0 of 9). Raw files: `eval/results/raw-*-20261222-thin{A,B}-run*.json`.
+- demo: **one look with nothing said is a question, not a step** (one line in the contract, `contract()` in
+  `demo/engine.js`): "When they only opened and looked, once each, and said nothing that states what they
+  want, there is no guess to confirm: 'low', 'step': null, and one short question", which the page asks.
+  Measured on the eval's four thin moments, where the model asked from the typed line alone (3.8 of 4) and
+  offered a step once it also had the trail (1 to 3 of 4): now 4 of 4 in 3 of 3 runs on `glm-5.3-flash`
+  (3 runs before: 3, 3, 2) and 3 of 4 and 4 of 4 in 2 runs on `glm-5.3`. On `glm-5.3-flash` the ambiguous,
+  answered and restraint counts did not fall in any run; on `glm-5.3` restraint was 19 once (a question
+  that is a menu) and sufficient 3 of 4 in three of the four runs, where the runs before the line had 20,
+  20 and 3 of 3, 3 of 3. The handoff's first line, "`packet.patterns` is empty and they said nothing that
+  states what they want", was measured first and moved nothing (thin 3, 3, 2): the model reads one section
+  as enough for a guess, and three ambiguous moments have no pattern either.
+- demo: **the line lost its first sentence** (2026-12-23). It first read "A guess needs something behind
+  it: a pattern in `packet.patterns`, something they chose or changed, a return to something they read, or
+  their words. ..." (the same thin counts: 4 of 4 three times and 3 of 4 twice). On the live page that
+  sentence was read as licence to be sure whenever a change sits behind the reading. In 15 runs: after
+  "chose Pro, looked at Billing, came back" the sure step was `plans` 8 times (`compare` 11 of 12 on the
+  contract before the line); after "turned auto-renew off" a sure model replaced the page's "ending the
+  subscription" with a restatement of the change ("turning off auto-renewal on their plan", the `plans`
+  step) 3 times, 0 of 12 before. A control on the old contract in the same hour: compare 3 of 3, kept 3
+  of 3. Without the sentence, on the second of those moments the model sends the same reading with "low"
+  nine times of nine, so the page keeps its own; on the first it is sure four times, each with `compare`:
+  `plans` 0 of 9, overruled 0 of 9. The eval did not move: `glm-5.3-flash` thin 4, 4, 4, restraint 20
+  three times, goal typed + packet 14, 16, 15 (packet minus typed +1, +4, +2); `glm-5.3` thin 3, 4 (with
+  the sentence 3, 3). On the live page the model's own question, per 48 moments: 4 before the line, 10.4
+  with it, 8 with this one (12 of 72; a difference from 10.4 that 9 runs cannot establish; with the
+  sentence the questions came on moments 3 and 6: a read then a dead end, and rests without a choice).
+  Raw files: `eval/results/raw-*-20261222-thin{A,B}-run*.json`, `raw-*-20261223-thinC-run*.json`.
+- eval: a raw file's `meta` carries `contract`, the first 12 hex of the sha256 of the contract the run
+  read, so a run says which line of `demo/engine.js` produced it (before the line: `481b83228555`; with
+  its first sentence: `46bf42e48e0d`; now: `24867a0fd31e`).
 
 ## 0.4.0 (2026-12-21)
 

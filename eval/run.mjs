@@ -15,6 +15,7 @@
  *   npm run eval -- --stub                  the pipeline with no model at all (plumbing only)
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -108,7 +109,9 @@ async function main() {
   mkdirSync(dirname(file), { recursive: true });
   // written after every sample: a run cut short (a slow endpoint, a closed session) keeps what it got
   const flush = (done) => writeFileSync(file, JSON.stringify({ meta: {
-    library: VERSION, model: stub ? "stub" : model, host: stub ? null : new URL(base).host, stub, thinking: noThinking ? "disabled" : "default", retries,
+    library: VERSION, model: stub ? "stub" : model,
+    // the contract the run read (first 12 hex of its sha256), so a raw file says which line of demo/engine.js produced it
+    contract: createHash("sha256").update(contract()).digest("hex").slice(0, 12), host: stub ? null : new URL(base).host, stub, thinking: noThinking ? "disabled" : "default", retries,
     tasks: tasks.length, repeat, arms, samples: samples.length, errors: samples.filter((x) => x.error).length, done,
     seconds: Math.round((Date.now() - t0) / 1000), at: new Date().toISOString(),
   }, samples }, null, 1));
