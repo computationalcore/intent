@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **what a person writes in an editor is never read as a name, a section or a selection** (a text area, a `contenteditable`
+  block, `role="textbox"` / `"searchbox"`). Before, an editor without a name was named by its text, so a click or a resting
+  pointer recorded the draft, and selecting one's own words recorded them. An unnamed text area now takes its `placeholder`.
+- **an ignored part stays ignored inside something that is read**: its text is left out of the name of the button, label,
+  legend, heading or section around it, and a selection that touches it is not recorded.
+- **a number, a date or a time is recorded as filled in, no longer with its value** ("filled in Birthday", before "set
+  Birthday to 1961-07-09"). Where the value is no secret, `data-signal-value` on the field or around it brings it back:
+  "set Seats to 3". Sliders and color fields are unchanged.
+
 ## 0.4.1 (2026-12-24)
 
 A patch release for a bug found by the first outside reader of the code and fixed in

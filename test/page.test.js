@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SEL, isIgnored, labelOf, sectionOf, sectionLabel, controlOf, actionTarget, sectionsOf,
-  hoverTarget, routeLabel, selectionOf, createPage,
+  hoverTarget, routeLabel, selectionOf, createPage, inEditor,
 } from "../src/page.js";
 
 /* ---------- a very small DOM: just enough surface for page.js ---------- */
@@ -123,7 +123,8 @@ test("label: form controls take their <label>, without the options or default te
   const root = h("form", {}, h("label", { for: "mail" }, text("Work "), h("b", {}, text("email"))), h("input", { id: "mail", type: "email" }));
   assert.equal(labelOf(root.childNodes[1]), "Work email");
   assert.equal(labelOf(h("input", { type: "submit", value: "Send" })), "Send");
-  assert.equal(labelOf(h("textarea", {}, text("Type here")), doc(root)), "Type here", "only reachable as a last resort for a bare textarea");
+  assert.equal(labelOf(h("textarea", { placeholder: "Your question" }, text("a saved draft")), doc(root)), "Your question", "what a text area holds is never its name");
+  assert.equal(labelOf(h("textarea", {}, text("a saved draft")), doc(root)), "");
 });
 
 test("sections: named by heading, data-signal or aria-label; unnamed ones are not watched", () => {
@@ -172,7 +173,8 @@ test("control: types and values, text fields report length only", () => {
   assert.deepEqual([c(select).type, c(select).label, c(select).value], ["select", "Billing period", "Annual"]);
   assert.deepEqual([c(renew.childNodes[1]).value], [true]);
   assert.deepEqual([c(plan.childNodes[1].childNodes[1]).type, c(plan.childNodes[1].childNodes[1]).label, c(plan.childNodes[1].childNodes[1]).context], ["radio", "Annual", "Plan"]);
-  assert.deepEqual([c(volume.childNodes[1]).value, c(when.childNodes[1]).value], ["60", "2026-12-20"]);
+  assert.equal(c(volume.childNodes[1]).value, "60");
+  assert.deepEqual([c(when.childNodes[1]).type, c(when.childNodes[1]).value, c(when.childNodes[1]).filled], ["text", null, true], "a date is typed: filled in, never which");
   assert.deepEqual([c(question.childNodes[1]).len, c(question.childNodes[1]).filled], [0, false]);
   assert.deepEqual([c(email.childNodes[1]).len, c(email.childNodes[1]).filled, c(email.childNodes[1]).value], [14, true, null], "length yes, content never");
   assert.equal(c(invoice.childNodes[1]).type, "file");
@@ -183,7 +185,11 @@ test("control: types and values, text fields report length only", () => {
   assert.equal(c(send), null, "a submit button is an action, not a control");
   assert.equal(c(root), null);
   assert.equal(controlOf(h("input", { type: "color", value: "#ff0000" })).type, "value");
-  assert.equal(controlOf(h("input", { type: "number", value: "3" })).type, "value");
+  assert.deepEqual([controlOf(h("input", { type: "number", value: "3" })).type, controlOf(h("input", { type: "number", value: "3" })).value], ["text", null]);
+  const seats = h("label", { "data-signal-value": "" }, text("Seats "), h("input", { type: "number", value: "3" }));
+  assert.deepEqual([c(seats.childNodes[1]).type, c(seats.childNodes[1]).value, c(seats.childNodes[1]).label], ["value", "3", "Seats"], "the product may say that a value is no secret");
+  const spin = h("div", { role: "spinbutton", "aria-valuenow": "41", "aria-label": "Age" });
+  assert.deepEqual([c(spin).type, c(spin).value, c(spin).filled], ["text", null, true]);
 });
 
 test("action: what a click landed on, and whether it changed the view", () => {
@@ -404,4 +410,61 @@ test("a named block that holds sections is a container: clicks inside land on no
   assert.equal(actionTarget(card.childNodes[1], null).label, "Annual plan", "a card without sections is still a thing to click");
   const bare = h("div", { "data-signal": "Billing" }, h("span", {}, text("x")));
   assert.equal(actionTarget(bare.childNodes[0], null).label, "Billing", "and so is a named block with nothing structural inside");
+});
+
+/* ---------- private text: what a person wrote, and what the product marked, never comes out of this module ---------- */
+
+test("private text: an editor is known by its attributes; an island in it is still inside", () => {
+  const island = h("span", { contenteditable: "false" }, text("@Ana"));
+  const editor = h("div", { contenteditable: "" }, h("p", {}, text("hello"), island));
+  assert.equal(inEditor(editor.childNodes[0]), true);
+  assert.equal(inEditor(island), true, "a chip in the middle of a text is part of the text");
+  assert.equal(inEditor(h("div", { contenteditable: "false" })), false);
+  assert.equal(inEditor(h("div", { contenteditable: "plaintext-only" })), true);
+  assert.equal(inEditor(h("p")), false);
+  assert.equal(inEditor(null), false);
+});
+
+test("private text: names around it stay useful", () => {
+  const page = h("section", {}, h("div", { contenteditable: "true" }, h("h1", {}, text("my plan to quit"))), h("h2", {}, text("Notes")));
+  assert.equal(sectionLabel(page), "Notes", "the first heading that is the page's own");
+  const row = h("button", {}, text("Open "), h("span", { "data-signal-ignore": "" }, text("Dr. Lima, 14:00")), text("visit"));
+  assert.equal(labelOf(row), "Open visit");
+  assert.equal(labelOf(h("label", {}, text("Name "), h("b", { "data-signal-ignore": "" }, text("Ana")), h("input", {})).childNodes[2]), "Name");
+  assert.equal(labelOf(h("div", { role: "textbox", contenteditable: "true", title: "Message" }, text("see you at 8"))), "Message");
+});
+
+test("private text: a selection in an editor or across an ignored part is dropped; one beside it is kept", () => {
+  const secret = h("b", { "data-signal-ignore": "" }, text("4711"));
+  const root = h("section", {}, h("h2", {}, text("FAQ")), h("p", {}, text("Your code "), secret, text(" is valid")), h("textarea", { "aria-label": "Q" }), h("div", { contenteditable: "true", "aria-label": "Notes" }, text("my own words")));
+  const pick = (el, said, touched = []) => selectionOf({ document: doc(root), getSelection: () => ({ isCollapsed: false, rangeCount: 1, toString: () => said, getRangeAt: () => ({ commonAncestorContainer: el }), containsNode: (n, partly) => { assert.equal(partly, true); return touched.includes(n); } }) });
+  const [, p, , notes] = root.childNodes;
+  assert.equal(pick(notes, "my own"), null, "named or not, an editor holds their words");
+  assert.equal(pick(p, "code 4711 is", [secret]), null);
+  assert.equal(pick(root, "valid my own", [notes]), null);
+  assert.equal(pick(p, "is valid").text, "is valid");
+});
+
+test("private text: one secret in every place a page can hold it, and nothing this module returns carries it", () => {
+  const X = "SECRET", t = () => text(X);
+  const root = h("main", {},
+    h("textarea", {}, t()), h("textarea", { name: "note" }, t()),
+    h("div", { role: "textbox" }, t()), h("div", { contenteditable: "true" }, h("h2", {}, t()), h("a", { href: "#own" }, t()), h("button", {}, t()), h("section", { id: "own" }, h("h3", {}, t()))),
+    h("section", { id: "s" }, h("div", { contenteditable: "" }, h("h1", {}, t())), h("p", {}, text("plain"))),
+    h("section", { id: "g" }, h("h2", { "data-signal-ignore": "" }, t()), h("p", {}, text("plain"))),
+    h("button", {}, h("span", { "data-signal-ignore": "" }, t())), h("span", { id: "who", "data-signal-ignore": "" }, t()), h("button", { "aria-labelledby": "who" }),
+    h("label", {}, h("span", { "data-signal-ignore": "" }, t()), h("input", { type: "text", value: X })),
+    h("fieldset", {}, h("legend", { "data-signal-ignore": "" }, t()), h("input", { type: "radio" })),
+    h("div", { role: "combobox", contenteditable: "true" }, t()),
+    ...["number", "date", "time", "month", "week", "datetime-local", "text", "email", "search", "tel", "url"].map((type) => h("input", { type, value: X })),
+    h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }), h("div", { role: "searchbox" }, t()));
+  const d = doc(root), all = root.querySelectorAll("[id]").concat(["main", "section", "div", "span", "p", "h1", "h2", "h3", "a", "button", "label", "legend", "fieldset", "input", "textarea"].flatMap((s) => root.querySelectorAll(s)));
+  assert.ok(all.length > 40);
+  for (const e of all) {
+    const { el, ...control } = controlOf(e, d) || {};
+    const out = JSON.stringify([labelOf(e, d), sectionLabel(e), sectionOf(e, d), control, actionTarget(e, d), hoverTarget(e, d)]);
+    assert.ok(!out.includes(X), e.tagName + " " + JSON.stringify(e.attrs) + " gave " + out);
+  }
+  assert.ok(!JSON.stringify(sectionsOf({ querySelectorAll: (s) => root.querySelectorAll(s) }).map(({ label, context }) => [label, context])).includes(X));
+  for (const id of ["own", "s", "g"]) assert.ok(!routeLabel("/x", "#" + id, d).includes(X), id);
 });

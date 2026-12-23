@@ -51,9 +51,9 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `reread` | read Refunds again | a section left and read again (weak: weight 1, told in the story only through its shape) |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
-| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, date, file; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
-| `filled` | filled in Question | a text field was committed non-empty (the field's name, never its content) |
-| `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars, skipped for select-all) |
+| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
+| `filled` | filled in Question | a text, number, date or time field was committed non-empty (the field's name, never its content) |
+| `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars; skipped for select-all, in an editor, and across an ignored part) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
 | `edited` | started and erased a draft in Question · started the Contact form and left it unfinished | edit friction, content-free |
 | `stated` | said “lower the bill without losing my notes” | **you** call `record("stated", …)` with words the person chose to give you (a line they typed on purpose, a reading they confirmed). Weight 6: outranks everything observed, and leads `explain()` |
@@ -125,6 +125,9 @@ works the same way: `data-signal` on a map's dots and groups is enough.
 **Never read.** `[data-signal-ignore]` subtrees, `type=password`, `type=hidden`,
 `autocomplete="cc-*"`, `name` containing cvv / cvc / ssn / secret. Text field content is
 never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
+That holds for text areas, `contenteditable` blocks and ARIA textboxes too: their text is never
+a name or a selection. A number, date or time field gives its value only under
+`data-signal-value` (on the field or around it): `<label data-signal-value>Seats <input type="number"></label>`.
 
 ## Timing cues (internal, never shown)
 

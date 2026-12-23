@@ -100,9 +100,9 @@ Details: [demo/README.md](demo/README.md).
 
 | Reads | Never reads |
 |---|---|
-| the **name** of what was clicked, changed or selected (`data-signal`, `aria-label`, `<label>`, text) | typed content: a text field is recorded by its name and length only |
+| the **name** of what was clicked, changed or selected (`data-signal`, `aria-label`, `<label>`, text) | typed content: a text field, a rich text editor, a number or a date is recorded by its name only, and words selected in an editor not at all |
 | routes and in-page views (tabs, anchors, `pushState`) | password, hidden and payment fields (`autocomplete="cc-*"`, cvv / cvc / ssn / secret) |
-| which named sections were read, and re-read | anything inside `[data-signal-ignore]` |
+| which named sections were read, and re-read | anything inside `[data-signal-ignore]`, also when it sits in a named button or a selection |
 | edit **rhythm**: pauses, backspace bursts, undo, an erased draft, a form left unfinished | pointer coordinates or paths |
 | a pointer resting on a named thing (opt-in, mouse and pen only) | anything a touchscreen does not emit: no hover is inferred from touch |
 
