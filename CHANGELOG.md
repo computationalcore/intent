@@ -29,6 +29,22 @@
   with it, 8 with this one (12 of 72; a difference from 10.4 that 9 runs cannot establish; with the
   sentence the questions came on moments 3 and 6: a read then a dead end, and rests without a choice).
   Raw files: `eval/results/raw-*-20261222-thin{A,B}-run*.json`, `raw-*-20261223-thinC-run*.json`.
+- demo: **the line stays without its first sentence** (2026-12-24). Level with the full line, 15 live runs each, the model asks
+  less without the sentence: its own question 19 of 120 against 26 of 120 (7.6 against 10.4 per 48 moments, z 1.16); on
+  moments 3 and 6 together 9 of 30 against 14 of 30 (moment 3 level, 6 and 6; the gap is moment 6: 3 against 8). The one
+  try the handoff allowed was made and measured, then taken back out: the sentence back in the contract, and the page
+  holding the contract's first rule in code (a reading whose every word but function words is a word of a change or a
+  choice in the trail is no reading; kept, with its tests, as `restatement-rule.patch` in `~/hustle/projects/intent/eval/`).
+  Eval, `glm-5.3-flash`, 3 runs: thin 4, 4, 4, goal typed + packet 14, 15, 15 (packet minus typed +1, +2, +3), restraint
+  19 once (typed arm, r1: a question that is a menu and names the dismissed step); the rule dropped no answer in any of
+  the 29 raw files. Live, 9 runs: after "turned auto-renew off" the page's reading was kept 9 of 9 (the rule held one
+  sure restatement, "turning off auto-renewal for Pro"), the model's own question 16 of 72 (10.7 per 48), and after
+  "chose Pro, looked at Billing, came back" the sure step was `plans` 5 of 9 (compare 3, kept 1) where the keep rule
+  asked for 8 of 9. Those readings are readings ("upgrading to the Pro plan", "comparing plans after choosing Pro",
+  "deciding whether to switch to Pro"), not the choice said over again, and the act does not follow the words
+  ("comparing plans before switching to Pro" had `compare` in one run and `plans` in another): which step a person wants
+  there is the open call on a1. So neither the sentence nor the rule is in the tree. Raw files:
+  `eval/results/raw-glm-5.3-flash-20261224-thinD-run{1,2,3}.json` (contract `46bf42e48e0d`, the full line).
 - eval: a raw file's `meta` carries `contract`, the first 12 hex of the sha256 of the contract the run
   read, so a run says which line of `demo/engine.js` produced it (before the line: `481b83228555`; with
   its first sentence: `46bf42e48e0d`; now: `24867a0fd31e`).
