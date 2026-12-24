@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Undoing an action the packet had already dropped no longer takes a reason away from other suggestions. Suggestions
+  already answered keep their trail, a live one loses the undone point from `basedOn` too, and `accidental` takes back
+  every premise.
 - demo: **one look with nothing said is a question, not a step** (one line in the contract, `contract()` in
   `demo/engine.js`): "When they only opened and looked, once each, and said nothing that states what they
   want, there is no guess to confirm: 'low', 'step': null, and one short question", which the page asks.

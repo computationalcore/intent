@@ -429,6 +429,18 @@ export function createCore(options = {}) {
   }
   const accept = (ref) => resolve(ref, "accepted");
 
+  /** A suggestion still on the table loses what was taken back; one already answered keeps the trail it was answered on. */
+  function dropFromLive(out, remains = false) {
+    for (const [id, used] of snapshots) {
+      const s = suggestions.get(id);
+      if (!s || s.outcome) continue;
+      const i = used.findIndex((q) => q.id === out.id);
+      if (i < 0) continue;
+      if (remains) used[i] = { ...out };
+      else { used.splice(i, 1); s.basedOn = s.basedOn.filter((k) => k !== out.id); }
+    }
+  }
+
   /** Take a point back: the user undid it (unpinned a city, unticked a box).
    *  Accepts a point id, or a kind with the same fields it was recorded with.
    *  A point recorded several times loses one; it is gone when the last one is taken back. */
@@ -447,7 +459,7 @@ export function createCore(options = {}) {
       if (!o2) return null;
       shapes.forget(o2.id);
       const out = { id: o2.id, kind: o2.kind, label: o2.label, ...(o2.context ? { context: o2.context } : {}), ...(o2.detail ? { detail: o2.detail } : {}) };
-      for (const [, used] of snapshots) used.splice(used.findIndex((q) => q.id === o2.id), 1);   // only when present; splice(-1, 1) would take the last
+      dropFromLive(out);
       emit("retract", out);
       return out;
     }
@@ -455,14 +467,7 @@ export function createCore(options = {}) {
     const out = pub(p), remains = p.count > 1;
     if (remains) p.count--; else pts.splice(pts.indexOf(p), 1);
     shapes.forget(p.id, remains);
-    for (const [id, used] of snapshots) {                      // a suggestion still on the table loses it too
-      const s = suggestions.get(id);
-      if (!s || s.outcome) continue;
-      const i = used.findIndex((q) => q.id === p.id);
-      if (i < 0) continue;
-      if (remains) used[i] = { ...out };
-      else { used.splice(i, 1); s.basedOn = s.basedOn.filter((k) => k !== p.id); }
-    }
+    dropFromLive(out, remains);
     emit("retract", out);
     return out;
   }
