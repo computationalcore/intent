@@ -31,11 +31,16 @@ const ROOT = () => (typeof document !== "undefined" ? document : null);   // abs
 const norm = (s) => String(s ?? "").replace(/[\u200b-\u200f\ufeff]/g, "").replace(/\s+/g, " ").trim();
 const attr = (el, name) => { const v = el.getAttribute?.(name); return v && v.trim() ? norm(v) : ""; };
 
-export const isIgnored = (el) => !!el?.closest?.(SEL.ignore);
+/** closest(), and on through the host when el is inside a web component: what is around the component holds for what is in it. */
+function around(el, sel) {
+  for (let e = el; e; e = e.getRootNode?.().host) { const hit = e.closest?.(sel); if (hit) return hit; }
+  return null;
+}
+export const isIgnored = (el) => !!around(el, SEL.ignore);
 
 /** Is el (inside) something a person writes in? contenteditable="false" is an island in the text around it, so the search goes on. */
 export function inEditor(el) {
-  for (let a = el?.closest?.(SEL.editor); a; a = a.parentElement?.closest?.(SEL.editor)) {
+  for (let a = around(el, SEL.editor); a; a = around(a.parentElement ?? a.getRootNode?.().host, SEL.editor)) {
     if (!/^false$/i.test(a.getAttribute("contenteditable") || "")) return true;
   }
   return false;

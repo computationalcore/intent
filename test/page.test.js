@@ -476,3 +476,17 @@ test("combobox: one that is typed into is a text field; its value only where the
   assert.deepEqual(c(h("input", { role: "combobox", "aria-label": "City", "data-signal-value": "", value: "Lisbon" })), ["select", "Lisbon", null, null]);
   assert.deepEqual(c(h("div", { role: "combobox", "aria-label": "City" }, text("Lisbon"))), ["select", "Lisbon", null, null]);
 });
+
+test("private text: a web component is no way around an ignored part or an editor that stands outside it", () => {
+  const inside = (host, ...kids) => { const p = h("p", {}, ...kids); p.getRootNode = () => ({ host }); return p; };
+  const pick = (el) => selectionOf({ document: doc(el), getSelection: () => ({ isCollapsed: false, rangeCount: 1, toString: () => "4711", getRangeAt: () => ({ commonAncestorContainer: el }), containsNode: () => false }) });
+  const closed = h("my-card", { "data-signal-ignore": "" }), note = h("my-note", { role: "textbox" }), plain = h("my-card", {});
+  const nested = h("my-line", {});
+  nested.getRootNode = () => ({ host: closed });
+  assert.equal(isIgnored(inside(closed, text("4711"))), true);
+  assert.equal(isIgnored(inside(nested, text("4711"))), true, "a component in a component");
+  assert.equal(isIgnored(inside(plain, text("4711"))), false);
+  assert.equal(inEditor(inside(note, text("4711"))), true);
+  assert.equal(pick(inside(note, text("4711"))), null);
+  assert.equal(pick(inside(plain, text("4711"))).text, "4711");
+});

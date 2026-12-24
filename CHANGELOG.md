@@ -19,6 +19,7 @@
   open all day keeps seeing new ones (before: none after the first 200).
 - a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
   `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
+- a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it.
 
 ## 0.4.1 (2026-12-24)
 
