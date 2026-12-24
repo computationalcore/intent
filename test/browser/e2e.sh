@@ -199,7 +199,7 @@ ab click "#todo input" >/dev/null; ab wait 450 >/dev/null; ab click "#who" >/dev
 for sel in "#pasted" "#locked"; do ab hover "$sel" >/dev/null; ab wait 1700 >/dev/null; ab click "$sel" >/dev/null; done; ab wait 400 >/dev/null
 A "$(TRUE "$(ev <<< '(() => document.querySelector("#todo input").checked && document.getElementById("who").checked && !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a box and a link in a text, a read-only text, an ignored label"
 for id in note card; do ev <<< "__part('$id')" >/dev/null; done
-A "$(TRUE "$(ev <<< '(() => !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from inside a web component"
+A "$(TRUE "$(ev <<< '(() => !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from inside a web component, also when all of it is selected ($(ev <<< 'JSON.stringify(window.__picked)' | tail -1))"
 
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'

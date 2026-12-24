@@ -52,7 +52,7 @@
 <div id="out"></div>
 <script>
   for (const [name, mode] of [["my-note", "open"], ["my-card", "closed"]]) customElements.define(name, class extends HTMLElement {
-    constructor() { super(); this.root_ = this.attachShadow({ mode }); this.root_.innerHTML = "<input id=i><p id=p>zebra words</p><button id=b>zebra</button>"; }
+    constructor() { super(); this.root_ = this.attachShadow({ mode }); this.root_.innerHTML = "<input id=i><p id=p>zebra words</p><button id=b>zebra</button>zebra tail"; }
   });
 </script>
 <script type="module">
@@ -78,6 +78,7 @@
     s.addRange(r);
   };
   window.__points = () => ip.packet().points.map((p) => [p.kind, p.label, p.context ?? null, p.detail ?? null]);
+  window.__picked = [];                                // what the browser itself says is selected: without it the check shows nothing
   window.__part = async (id) => {                    // type, choose the words and click inside a component
     const host = document.getElementById(id), root = host.root_, field = root.getElementById("i");
     field.focus();
@@ -93,6 +94,11 @@
     r.selectNodeContents(root.getElementById("p"));
     s.addRange(r);
     await new Promise((r) => setTimeout(r, 400));
+    for (const all of [(r) => r.selectNodeContents(root), (r) => { r.setStart(root.getElementById("p").firstChild, 0); r.setEnd(root.getElementById("b").firstChild, 3); }, (r) => r.selectNodeContents(root.lastChild)]) {
+      s.removeAllRanges(); all(r = document.createRange()); s.addRange(r);      // "select all" of a component, a part of it, a text right in it
+      window.__picked.push(s.toString());
+      await new Promise((r) => setTimeout(r, 400));
+    }
     root.getElementById("b").click();
     s.removeAllRanges();
   };

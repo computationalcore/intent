@@ -40,7 +40,7 @@ function around(el, sel) {
 }
 export const isIgnored = (el) => !!around(el, SEL.ignore);
 
-const over = (el) => el?.parentElement ?? el?.getRootNode?.().host;
+const over = (el) => el?.parentElement ?? el?.getRootNode?.().host;   // from the top of a component on to its host
 /** Is el (inside) something a person writes in? A plain contenteditable="false" is an island in the text around it, so the search goes on. */
 export function inEditor(el) {
   for (let a = around(el, SEL.editor); a; a = around(over(a), SEL.editor)) {
@@ -229,7 +229,7 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
 }
 
 /** Does the selection sit in, or touch, an ignored part or an editor? */
-const crosses = (sel, el) => isIgnored(el) || inEditor(el) || [...(el?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
+const crosses = (sel, el, inside) => isIgnored(el) || inEditor(el) || [...((inside.querySelectorAll ? inside : el)?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
 
 export function selectionOf(win = (typeof window !== "undefined" ? window : null)) {
   const sel = win.getSelection?.();
@@ -239,8 +239,9 @@ export function selectionOf(win = (typeof window !== "undefined" ? window : null
   let field = win.document.activeElement;
   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
   if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) return null;   // browsers differ in what they say of a selection inside a field
-  const els = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i).commonAncestorContainer).map((n) => (n.nodeType === 1 ? n : n.parentElement));
-  if (els.some((e) => crosses(sel, e))) return null;            // their own words, or a span over a part nobody may read
+  const nodes = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i).commonAncestorContainer);
+  const els = nodes.map((n) => (n.nodeType === 1 ? n : over(n) ?? win.document.documentElement));   // all of a component: its host
+  if (els.some((e, i) => crosses(sel, e, nodes[i]))) return null;            // their own words, or a span over a part nobody may read
   const el = els[0];
   return { text, container: el, context: sectionOf(el, win.document) };
 }

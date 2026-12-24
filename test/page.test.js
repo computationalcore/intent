@@ -462,6 +462,21 @@ test("private text: a selection in an editor or across an ignored part is droppe
   assert.equal(two(p, p).text, "two parts");
 });
 
+test("private text: all of a web component selected at once counts as the component", () => {
+  const card = (attrs, ...inside) => {
+    const host = h("my-card", attrs), root = { nodeType: 11, parentElement: null, host, getRootNode: () => root, querySelectorAll: (s) => h("i", {}, ...inside).querySelectorAll(s) };
+    return [host, root, { nodeType: 3, parentElement: null, getRootNode: () => root }];
+  };
+  const page = h("section", {}, h("h2", {}, text("FAQ")));
+  const pick = (node, touched = []) => selectionOf({ document: { ...doc(page), documentElement: page }, getSelection: () => ({ isCollapsed: false, rangeCount: 1, toString: () => "their words", getRangeAt: () => ({ commonAncestorContainer: node }), containsNode: (n) => touched.includes(n) }) });
+  for (const attrs of [{ "data-signal-ignore": "" }, { role: "textbox" }]) for (const node of card(attrs).slice(1)) assert.equal(pick(node), null);
+  const secret = h("b", { "data-signal-ignore": "" }, text("4711"));
+  assert.equal(pick(card({}, h("p", {}, secret))[1], [secret]), null, "an ignored part inside it");
+  const [host, root] = card({});
+  assert.equal(pick(root).container, host, "a plain one is read as before");
+  assert.equal(pick({ nodeType: 9, parentElement: null, getRootNode() { return this; } }).container, page, "the document itself");
+});
+
 test("private text: what is selected inside a field is theirs, whatever the browser says about it", () => {
   const root = h("p", {}, h("input", { type: "text" }), text("words"));
   const pick = (activeElement) => selectionOf({ document: { ...doc(root), activeElement }, getSelection: () => ({ isCollapsed: false, rangeCount: 1, toString: () => "words", getRangeAt: () => ({ commonAncestorContainer: root }), containsNode: () => false }) });
