@@ -88,7 +88,7 @@ step; it imports `src/index.js` directly.
 ```sh
 python3 -m http.server 8000     # from the repository root
 # open http://localhost:8000/demo/
-npm run e2e:demo                # 32 checks, desktop + phone, including a fake model endpoint
+npm run e2e:demo                # the demo page, desktop + phone, including a fake model endpoint
 ```
 
 To see a real model in the loop without a key ever reaching the page: `bash demo/try.sh`

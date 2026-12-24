@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-24)
+
+A patch release for a bug found by the first outside reader of the code and fixed in
+[PR #1](https://github.com/jbvsmo/intent/pull/1) by @computationalcore: undoing one action could take a reason
+away from other suggestions. The demo's work since 0.4.0 (in the repository, not in the package) rides along: one
+line of its model contract, measured and closed.
 
 - Undoing an action the packet had already dropped no longer takes a reason away from other suggestions. Suggestions
   already answered keep their trail, a live one loses the undone point from `basedOn` too, and `accidental` takes back

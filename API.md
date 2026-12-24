@@ -1,4 +1,4 @@
-# @jbvsmo/intent — API (v0.4.0)
+# @jbvsmo/intent — API (v0.4.1)
 
 Zero-dependency browser ESM. One instance per tab. Everything stays in memory for the
 life of the tab; `clear()` and `destroy()` are public.
@@ -213,7 +213,7 @@ the counts (views, returns, shapes per kind, cues fired) without a single word o
 ## Tests
 
 ```
-npm test          # node --test, 64 checks, no install (Node >= 20)
+npm test          # node --test, the unit checks (the runner prints its count), no install (Node >= 20)
 npm run e2e       # real headless Chrome through agent-browser, 33 checks
 npm run size      # bytes and gzip of src/
 ```
