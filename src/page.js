@@ -91,10 +91,10 @@ export function labelOf(el, root = ROOT()) {
   const tag = el.tagName || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
     const lab = [...(el.labels || []), el.closest("label")].find((l) => l && !isIgnored(l) && !inEditor(l));
-    if (lab) return norm(ownText(lab));
+    if (lab && norm(ownText(lab))) return norm(ownText(lab));
     if (tag === "INPUT" && /^(button|submit|reset)$/i.test(el.getAttribute("type") || "") && el.value) return norm(el.value);
   }
-  const text = says(el);
+  const text = tag === "SELECT" ? "" : says(el);                // all its options together are no name
   if (text) return text;
   const img = [...(el.querySelectorAll?.("img[alt]") || [])].find((i) => !isIgnored(i) && !inEditor(i));
   if (img && attr(img, "alt")) return attr(img, "alt");

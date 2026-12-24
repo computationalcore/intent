@@ -447,6 +447,13 @@ test("private text: in an editor only a data-signal of the page names a thing; a
   assert.equal(labelOf(h("div", { role: "textbox", contenteditable: "false", "aria-label": "Notes" }, text("mine")), d), "Notes", "read only, it is still their text");
 });
 
+test("names: a list is never called by all its options; a label with nothing to read leads on to the placeholder", () => {
+  const list = (attrs) => h("select", attrs, h("option", {}, text("Basic")), h("option", {}, text("Pro")));
+  const form = h("form", {}, h("label", { for: "s", "data-signal-ignore": "" }, text("Dr. Lima")), list({ id: "s", name: "plan" }), list({}), h("label", {}, h("span", { "data-signal-ignore": "" }, text("Dr. Lima")), h("input", { placeholder: "Reason" })));
+  const d = doc(form), [named, bare] = form.querySelectorAll("select");
+  assert.deepEqual([labelOf(named, d), labelOf(bare, d), labelOf(form.querySelector("input"), d)], ["plan", "", "Reason"]);
+});
+
 test("names: the buttons and the field of a number stepper keep theirs, its number is still nobody's name", () => {
   const more = h("button", { "aria-label": "More seats" }, text("+")), field = h("input", { type: "number", "aria-label": "Seats", value: "3" }), bare = h("button", {}, text("3"));
   const spin = h("div", { role: "spinbutton" }, more, field, bare), root = h("section", { "aria-label": "Team" }, spin), d = doc(root);
