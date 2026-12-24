@@ -95,7 +95,8 @@
     s.addRange(r);
     await new Promise((r) => setTimeout(r, 400));
     for (const all of [(r) => r.selectNodeContents(root), (r) => { r.setStart(root.getElementById("p").firstChild, 0); r.setEnd(root.getElementById("b").firstChild, 3); }, (r) => r.selectNodeContents(root.lastChild)]) {
-      s.removeAllRanges(); all(r = document.createRange()); s.addRange(r);      // "select all" of a component, a part of it, a text right in it
+      const some = document.createRange();
+      s.removeAllRanges(); all(some); s.addRange(some);      // "select all" of a component, a part of it, a text right in it
       window.__picked.push(s.toString());
       await new Promise((r) => setTimeout(r, 400));
     }
