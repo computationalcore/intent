@@ -447,6 +447,15 @@ test("private text: in an editor only a data-signal of the page names a thing; a
   assert.equal(labelOf(h("div", { role: "textbox", contenteditable: "false", "aria-label": "Notes" }, text("mine")), d), "Notes", "read only, it is still their text");
 });
 
+test("names: the buttons and the field of a number stepper keep theirs, its number is still nobody's name", () => {
+  const more = h("button", { "aria-label": "More seats" }, text("+")), field = h("input", { type: "number", "aria-label": "Seats", value: "3" }), bare = h("button", {}, text("3"));
+  const spin = h("div", { role: "spinbutton" }, more, field, bare), root = h("section", { "aria-label": "Team" }, spin), d = doc(root);
+  assert.equal(hoverTarget(more, d).label, "More seats");
+  assert.deepEqual([controlOf(field, d).label, controlOf(field, d).value, controlOf(field, d).len], ["Seats", null, 1]);
+  assert.equal(labelOf(bare, d), "");
+  assert.equal(labelOf(h("div", { contenteditable: "true" }, h("div", { role: "spinbutton" }, h("button", { "aria-label": "Ana" }))).querySelector("button"), d), "", "a stepper in a text somebody writes is in that text");
+});
+
 test("private text: a selection in an editor or across an ignored part is dropped; one beside it is kept", () => {
   const secret = h("b", { "data-signal-ignore": "" }, text("4711"));
   const root = h("section", {}, h("h2", {}, text("FAQ")), h("p", {}, text("Your code "), secret, text(" is valid")), h("textarea", { "aria-label": "Q" }), h("div", { contenteditable: "true", "aria-label": "Notes" }, text("my own words")));

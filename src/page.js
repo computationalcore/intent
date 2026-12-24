@@ -12,7 +12,8 @@
  * Node against a small fake tree (test/page.test.js).
  */
 
-const FIELD = "textarea,[role=textbox],[role=searchbox],[role=spinbutton]";   // written in by what they are, also when switched to read only
+const TEXT = "textarea,[role=textbox],[role=searchbox]";       // written in by what they are, also when switched to read only
+const FIELD = TEXT + ",[role=spinbutton]";                      // so is a number, but nobody pastes a named thing into it
 
 export const SEL = Object.freeze({
   actionable: '[data-signal],a,button,summary,input[type=submit],input[type=button],input[type=reset],[role=button],[role=tab],[role=menuitem],[role=link],[role=option],[role=treeitem]',
@@ -42,9 +43,10 @@ export const isIgnored = (el) => !!around(el, SEL.ignore);
 
 const over = (el) => el?.parentElement ?? el?.getRootNode?.().host;   // from the top of a component on to its host
 /** Is el (inside) something a person writes in? A plain contenteditable="false" is an island in the text around it, so the search goes on. */
-export function inEditor(el) {
-  for (let a = around(el, SEL.editor); a; a = around(over(a), SEL.editor)) {
-    if (a.matches(FIELD) || !/^false$/i.test(a.getAttribute("contenteditable") || "")) return true;
+export function inEditor(el, fields = FIELD) {
+  const sel = fields + ",[contenteditable]";
+  for (let a = around(el, sel); a; a = around(over(a), sel)) {
+    if (a.matches(fields) || !/^false$/i.test(a.getAttribute("contenteditable") || "")) return true;
   }
   return false;
 }
@@ -70,14 +72,17 @@ function ownText(node) {
   return out;
 }
 
+/** Does it stand in a text somebody writes? The buttons and the field inside a role="spinbutton" do not: they keep their names. */
+const inText = (el) => inEditor(over(el), TEXT);
+
 /** The name the page gave it outright. A person can paste an aria-label into a text, never a data-signal of the page. */
-const given = (el) => attr(el, "data-signal") || (inEditor(over(el)) ? "" : attr(el, "aria-label"));
+const given = (el) => attr(el, "data-signal") || (inText(el) ? "" : attr(el, "aria-label"));
 
 /** The name of a thing: explicit label first, then what it says, then what it is called. */
 export function labelOf(el, root = ROOT()) {
   if (!el || el.nodeType !== 1) return "";
   const explicit = given(el);
-  if (explicit || inEditor(over(el))) return explicit;           // in a text somebody writes nothing else is a name
+  if (explicit || inText(el)) return explicit;           // in a text somebody writes nothing else is a name
   const by = el.getAttribute?.("aria-labelledby");
   if (by) {
     const s = by.trim().split(/\s+/).map((id) => says(root.getElementById?.(id))).filter(Boolean).join(" ");
@@ -123,8 +128,8 @@ function groupOf(el) {
   const legend = el.closest("fieldset")?.querySelector("legend");
   if (says(legend)) return says(legend);
   const rg = el.closest("[role=radiogroup],[role=group]");
-  if (rg) return (inEditor(over(rg)) ? "" : attr(rg, "aria-label")) || attr(rg, "data-signal") || null;
-  return inEditor(over(el)) ? null : attr(el, "name") || null;
+  if (rg) return (inText(rg) ? "" : attr(rg, "aria-label")) || attr(rg, "data-signal") || null;
+  return inText(el) ? null : attr(el, "name") || null;
 }
 
 /** Describe a control by type, name and (for choices) the chosen option. Text fields report length only. */
@@ -289,7 +294,7 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
     actionTarget: (el) => actionTarget(el, doc),
     control: (el) => controlOf(el, doc),
     formOf: (el) => el?.form ?? (el?.tagName === "FORM" ? el : null) ?? null,
-    formLabel: (form) => (inEditor(over(form)) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
+    formLabel: (form) => (inText(form) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
     route: () => routeLabel(doc.location.pathname, doc.location.hash, doc),
     selection: () => selectionOf(win),
     sectionLabel: (el) => sectionOf(el, doc),
