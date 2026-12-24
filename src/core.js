@@ -88,6 +88,7 @@ export const PHRASES = Object.freeze({
   deadEnd: "opened {label} but left right away",
   rereading: "read {label} more than once",
   weighing: "looked at {list} without choosing",
+  weighingOther: "looked at {list}",                       // something else was chosen after: whether that settled it, nobody can tell
   weighingChosen: "weighed {list} before choosing",
   drafts: "erased {n} drafts in {label}",
   explainLead: "How this was picked: you ",

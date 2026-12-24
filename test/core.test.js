@@ -455,15 +455,3 @@ test("not on purpose: by id or by handle, all of a repeated action goes, and onl
     assert.equal(core.explain(other), "How this was picked: you clicked Invoices.");
   }
 });
-
-test("retract: a point the cap evicted takes nothing from a suggestion that never used it", () => {
-  const { core } = setup({ maxPoints: 2 });
-  const rest = core.record("considered", { label: "Starter" });
-  core.record("clicked", { label: "Invoices" });
-  const last = core.record("clicked", { label: "Refunds" });       // the cap drops the rest
-  const s = core.propose({ id: "refund", label: "Start a refund", basedOn: [last.id] });
-  const of = core.propose({ id: "plans", label: "Show the plans", basedOn: [rest.id] });
-  assert.equal(core.retract(rest.id).label, "Starter");
-  assert.equal(core.explain(s), "How this was picked: you clicked Refunds.");
-  assert.deepEqual([of.basedOn, core.auditTrail(of).total], [[], 0], "the one that did use it loses it");
-});

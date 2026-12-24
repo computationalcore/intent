@@ -121,8 +121,8 @@ export function createPatterns(options = {}) {
       if (occ.length < 2) continue;
       const group = occ[0].context, names = [...new Set(occ.map((q) => q.label))];
       const among = (r) => names.includes(r.label) || r.label === group || r.detail === phrase("chose", { value: r.label, label: group });   // one of them, or another of the same group: never an unrelated switch
-      const chosen = log.find((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at && among(r));
-      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
+      const after = log.filter((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at), chosen = after.find(among);
+      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
     }
 
     // drafts erased in the same field, more than once
