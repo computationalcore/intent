@@ -13,21 +13,24 @@
   `<label>` that is ignored itself no longer names its field.
 - **a number, a date or a time is recorded as filled in, no longer with its value** ("filled in Birthday", before "set
   Birthday to 1961-07-09"). Where the value is no secret, `data-signal-value` on the field or around it brings it back:
-  "set Seats to 3". Sliders and color fields are unchanged.
+  "set Seats to 3". Sliders and color fields are unchanged. Without the mark the point is `filled`, with weight 2 and no
+  `detail` (before: `changed`, weight 4), so code that looks for `changed` needs it. Typing in such a field now counts as
+  typing: it can give the `hesitation` and `correction` cues, it holds suggestions back while it goes on, and `counters`
+  counts its keys.
 - "was not on purpose" works with the suggestion's id as well as its handle, and takes every occurrence of its points
-  out of the story, not one.
+  out of the story, not one. `retract` fires once for each of them.
 - `retract(kind, fields)` finds the choice by its `detail`; without one it takes the latest that fits (before: the
   first, so undoing "Starter" could remove "Pro"). Long selections and statements are found too.
 - "weighed Starter and Team before choosing" is said only when the change was in that group. When something else was
   changed after, it is "looked at Starter and Team", no longer "without choosing": nobody can tell. The new wording is `phrases.weighingOther`.
 - `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
-  open all day keeps seeing new ones (before: none after the first 200).
+  open all day keeps seeing new ones (before: none after the first 200). `maxSections` now means "at the same time".
 - a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
   `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
 - a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it, also
   when all of the component is selected.
-- a list (`<select>`) without a label is no longer named by all its options; it goes by its `name`. A label with nothing
-  to read leads on to the placeholder.
+- a list (`<select>`) without a label is no longer named by all its options; it goes by its `title` or `name`, or by the
+  named block around it, and is not recorded without any of them. A label with nothing to read leads on to the placeholder.
 - emptying a number, a date or a time to correct it is not "started and erased a draft".
 - text selected inside a plain field is left out by the field itself, not only because browsers happen to call that
   selection collapsed (they all do today). Every part of a selection is checked, not the first.
