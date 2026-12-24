@@ -192,7 +192,7 @@ export function actionTarget(el, root = ROOT()) {
     const name = list ? labelOf(list, root) : "";
     if (name) out.context = name;
   }
-  if (nav === "anchor") {
+  if (nav === "anchor" && !inText(a)) {
     // named the way the route will be once the hash changes, so the two records merge into one
     out.label = routeLabel(a.ownerDocument?.location?.pathname ?? "/", a.getAttribute("href"), root);
   }
@@ -236,6 +236,7 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
 }
 
 /** Does the selection sit in, or touch, an ignored part or an editor? */
+const NO_TEXT = /^(checkbox|radio|button|submit|reset|file|range|color|image)$/i;   // inputs that hold no words of their own
 const crosses = (sel, el, inside) => isIgnored(el) || inEditor(el) || [...((inside.querySelectorAll ? inside : el)?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
 
 export function selectionOf(win = (typeof window !== "undefined" ? window : null)) {
@@ -245,7 +246,7 @@ export function selectionOf(win = (typeof window !== "undefined" ? window : null
   if (text.length < 2 || text.length > 400) return null;        // a stray mark, or select-all
   let field = win.document.activeElement;
   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-  if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) return null;   // browsers differ in what they say of a selection inside a field
+  if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && !NO_TEXT.test(attr(field, "type"))) return null;   // browsers differ in what they say of a selection inside a field
   const nodes = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i).commonAncestorContainer);
   const els = nodes.map((n) => (n.nodeType === 1 ? n : over(n) ?? win.document.documentElement));   // all of a component: its host
   if (els.some((e, i) => crosses(sel, e, nodes[i]))) return null;            // their own words, or a span over a part nobody may read

@@ -438,6 +438,7 @@ test("private text: in an editor only a data-signal of the page names a thing; a
   const inner = (e) => h("div", { contenteditable: "true" }, h("p", {}, e)).childNodes[0].childNodes[0];
   const d = doc(h("div"));
   assert.equal(labelOf(inner(h("a", { "data-signal": "Mention", "aria-label": "Ana", href: "#a" }, text("@Ana"))), d), "Mention");
+  assert.equal(actionTarget(inner(h("a", { "data-signal": "Mention", href: "#ana-lima" }, text("@Ana"))), d).label, "Mention", "not by its address");
   assert.equal(labelOf(inner(h("a", { "aria-label": "Ana", title: "Ana", href: "#a" }, text("@Ana"))), d), "");
   for (const [mark, said] of [[{ "data-signal-ignore": "" }, "Reason"], [{}, "Dr. Lima"]]) {
     const form = h("form", {}, h("label", { for: "a", ...mark }, text("Dr. Lima")), h("input", { id: "a", placeholder: "Reason" }));
@@ -500,6 +501,7 @@ test("private text: what is selected inside a field is theirs, whatever the brow
   assert.equal(pick(h("textarea")), null);
   assert.equal(pick({ tagName: "MY-FIELD", shadowRoot: { activeElement: h("input") } }), null, "also in an open web component");
   assert.equal(pick(h("body")).text, "words");
+  assert.equal(pick(h("input", { type: "checkbox" })).text, "words", "a box that still has the focus holds no words");
 });
 
 test("private text: one secret in every place a page can hold it, and nothing this module returns carries it", () => {
