@@ -7,7 +7,7 @@
   by its text, so a click or a resting pointer recorded the draft, and selecting one's own words recorded them. An unnamed
   text area now takes its `placeholder`.
 - **inside an editor only a `data-signal` names a thing.** A link, a picture or a to-do box in a text was named by its
-  words, its `alt` or its `title`.
+  words, its `alt` or its `title`. Your own buttons in an editor need a `data-signal` now too.
 - **an ignored part stays ignored inside something that is read**: its text is left out of the name of the button, label,
   legend, heading or section around it, so is a picture in it, and a selection that touches it is not recorded. A
   `<label>` that is ignored itself no longer names its field.
@@ -19,12 +19,16 @@
 - `retract(kind, fields)` finds the choice by its `detail`; without one it takes the latest that fits (before: the
   first, so undoing "Starter" could remove "Pro"). Long selections and statements are found too.
 - "weighed Starter and Team before choosing" is said only when the change was in that group. When something else was
-  changed after, it is "looked at Starter and Team", no longer "without choosing": nobody can tell.
+  changed after, it is "looked at Starter and Team", no longer "without choosing": nobody can tell. The new wording is `phrases.weighingOther`.
 - `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
   open all day keeps seeing new ones (before: none after the first 200).
 - a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
   `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
-- a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it.
+- a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it, also
+  when all of the component is selected.
+- a list (`<select>`) without a label is no longer named by all its options; it goes by its `name`. A label with nothing
+  to read leads on to the placeholder.
+- emptying a number, a date or a time to correct it is not "started and erased a draft".
 - text selected inside a plain field is left out by the field itself, not only because browsers happen to call that
   selection collapsed (they all do today). Every part of a selection is checked, not the first.
 

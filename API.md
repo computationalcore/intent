@@ -127,7 +127,8 @@ works the same way: `data-signal` on a map's dots and groups is enough.
 never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
 That holds for text areas, `contenteditable` blocks and ARIA text fields too, also when they are read only: their text
 is never a name or a selection. Inside one, only a `data-signal` names a thing: an `aria-label`, an `alt` or a `title`
-there may have been pasted. An ignored `<label>` gives no name; the field goes by its placeholder or `name`. A number,
+there may have been pasted. That goes for your own buttons there too: "Delete row" in a block editor needs a
+`data-signal`. An ignored `<label>` gives no name; the field goes by its placeholder or `name`. A number,
 date or time field gives its value only under `data-signal-value` (on the field or around it):
 `<label data-signal-value>Seats <input type="number"></label>`.
 
