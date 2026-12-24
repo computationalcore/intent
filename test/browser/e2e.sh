@@ -185,6 +185,11 @@ JS
 ab wait 450 >/dev/null
 A "$(TRUE "$(ev <<< '(() => !/zebra|4711|1961/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from an editor, an ignored part or a date field"
 A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="filled" && x[1]==="Birthday"))()' | tail -1)")" "private text: the date is filled in, that is all"
+ev <<'JS' >/dev/null
+(async () => { await window.__type("#city", "zebra town"); const c = document.getElementById("city"); c.dispatchEvent(new Event("change", { bubbles: true })); c.blur(); })()
+JS
+ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="filled" && x[1]==="City") && !/zebra|chose  in/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a field with suggestions is filled in, whatever was typed"
 
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'

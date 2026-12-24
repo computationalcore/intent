@@ -455,7 +455,7 @@ test("private text: one secret in every place a page can hold it, and nothing th
     h("button", {}, h("span", { "data-signal-ignore": "" }, t())), h("span", { id: "who", "data-signal-ignore": "" }, t()), h("button", { "aria-labelledby": "who" }),
     h("label", {}, h("span", { "data-signal-ignore": "" }, t()), h("input", { type: "text", value: X })),
     h("fieldset", {}, h("legend", { "data-signal-ignore": "" }, t()), h("input", { type: "radio" })),
-    h("div", { role: "combobox", contenteditable: "true" }, t()),
+    h("div", { role: "combobox", contenteditable: "true" }, t()), h("input", { role: "combobox", value: X }),
     ...["number", "date", "time", "month", "week", "datetime-local", "text", "email", "search", "tel", "url"].map((type) => h("input", { type, value: X })),
     h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }), h("div", { role: "searchbox" }, t()));
   const d = doc(root), all = root.querySelectorAll("[id]").concat(["main", "section", "div", "span", "p", "h1", "h2", "h3", "a", "button", "label", "legend", "fieldset", "input", "textarea"].flatMap((s) => root.querySelectorAll(s)));
@@ -467,4 +467,12 @@ test("private text: one secret in every place a page can hold it, and nothing th
   }
   assert.ok(!JSON.stringify(sectionsOf({ querySelectorAll: (s) => root.querySelectorAll(s) }).map(({ label, context }) => [label, context])).includes(X));
   for (const id of ["own", "s", "g"]) assert.ok(!routeLabel("/x", "#" + id, d).includes(X), id);
+});
+
+test("combobox: one that is typed into is a text field; its value only where the product says so; a pick-only one says its choice", () => {
+  const c = (e) => { const { type, value, len, filled } = controlOf(e); return [type, value, len ?? null, filled ?? null]; };
+  assert.deepEqual(c(h("input", { role: "combobox", "aria-label": "City", value: "Lisbon" })), ["text", null, 6, true], "typed or picked, nobody can tell: the name only");
+  assert.deepEqual(c(h("div", { role: "combobox", contenteditable: "true", "aria-label": "City" }, text("Lisbon"))), ["text", null, 6, true]);
+  assert.deepEqual(c(h("input", { role: "combobox", "aria-label": "City", "data-signal-value": "", value: "Lisbon" })), ["select", "Lisbon", null, null]);
+  assert.deepEqual(c(h("div", { role: "combobox", "aria-label": "City" }, text("Lisbon"))), ["select", "Lisbon", null, null]);
 });

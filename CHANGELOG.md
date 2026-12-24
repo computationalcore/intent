@@ -17,6 +17,8 @@
 - "weighed Starter and Team before choosing" is said only when the change was in that group, not after any change.
 - `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
   open all day keeps seeing new ones (before: none after the first 200).
+- a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
+  `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
 
 ## 0.4.1 (2026-12-24)
 

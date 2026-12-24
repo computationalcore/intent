@@ -123,19 +123,21 @@ export function controlOf(el, root = ROOT()) {
   const tag = c.tagName || "";
   const role = attr(c, "role");
   let type = null;
-  if (tag === "SELECT" || role === "listbox" || role === "combobox") type = "select";
-  else if (tag === "TEXTAREA" || role === "textbox" || role === "searchbox") type = "text";
+  const open = !!c.closest("[data-signal-value]");               // the product says that a typed value here is no secret
+  const typedInto = tag === "INPUT" ? !open : tag === "TEXTAREA" || inEditor(c);   // a combobox somebody writes in: typed or picked, nobody can tell
+  if (tag === "SELECT" || role === "listbox" || (role === "combobox" && !typedInto)) type = "select";
+  else if (tag === "TEXTAREA" || role === "textbox" || role === "searchbox" || role === "combobox") type = "text";
   else if (tag === "INPUT") {
     const t = (c.getAttribute("type") || "text").toLowerCase();
     if (/^(button|submit|reset|hidden|image)$/.test(t)) return null;   // buttons are actions; hidden is nothing
     type = INPUT_TYPES[t] ?? "text";
   }
   else type = ROLE_TYPES[role] ?? null;
-  if (type === "typed") type = c.closest("[data-signal-value]") ? "value" : "text";          // a number or a date somebody typed: its value only where the product says so
+  if (type === "typed") type = open ? "value" : "text";          // a number or a date somebody typed: its value only where the product says so
   if (!type) return null;
 
   const out = { el: c, type, label: labelOf(c, root), value: null, context: sectionOf(c, root) };
-  if (type === "select") out.value = tag === "SELECT" ? norm(c.selectedOptions?.[0]?.textContent) : says(c);
+  if (type === "select") out.value = tag === "SELECT" ? norm(c.selectedOptions?.[0]?.textContent) : tag === "INPUT" ? norm(c.value) : says(c);
   else if (type === "radio") { out.value = out.label; out.group = groupOf(c); out.context = out.group || out.context; }
   else if (type === "checkbox") { out.value = tag === "INPUT" ? !!c.checked : c.getAttribute("aria-checked") === "true"; out.group = groupOf(c); }
   else if (type === "value") out.value = tag === "INPUT" ? c.value ?? "" : (attr(c, "aria-valuetext") || c.getAttribute("aria-valuenow") || "");

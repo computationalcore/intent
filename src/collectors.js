@@ -107,6 +107,7 @@ export function createCollectors(core, page, options = {}) {
     const c = e.target && page.control(e.target);
     if (!c || page.isIgnored(e.target)) return;
     if (o.edits) markDirty(e.target);
+    if (c.type === "select" && !c.value) return;   // emptied, or a list that shows no choice: nothing to say
     if (c.type === "text") {                // committed text: the field, never the content
       if (e.type === "change" && c.filled) core.record("filled", { label: c.label, context: c.context });
       return;

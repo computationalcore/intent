@@ -465,3 +465,14 @@ test("reading: sections that left the page are let go, so a page open all day st
   show(first);                                             // the same element comes back
   assert.deepEqual(seen.at(-1), ["reread", "Section 0"], "and is known again");
 });
+
+test("choices: a choice without a value is no choice", () => {
+  const { page, core } = setup();
+  const sel = el();
+  page.controls.set(sel, ctl(sel, { type: "select", label: "Plan", value: "" }));
+  page.change(sel); page.advance(300);
+  assert.equal(points(core).length, 1, "only the arrival: never 'chose  in Plan'");
+  page.controls.set(sel, ctl(sel, { type: "select", label: "Plan", value: "Pro" }));
+  page.change(sel); page.advance(300);
+  assert.equal(points(core).at(-1)[3], "chose Pro in Plan");
+});
