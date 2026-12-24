@@ -19,8 +19,9 @@
  *   actionTarget(el)     { label, context, nav: "tab" | "anchor" | "view" | null, control, link }
  *                        or null when the click landed on nothing nameable; link = a real
  *                        <a href>, recorded only if no route change follows it
- *   control(el)          { el, type, label, value, context, group?, len?, filled? } | null
- *                        type: text | select | radio | checkbox | value | file
+ *   control(el)          { el, type, label, value, context, group?, len?, filled?, draft? } | null
+ *                        type: text | select | radio | checkbox | value | file; draft: false = a number, a date
+ *                        or a time, which one key can empty
  *   formOf(el)           the <form> around el (or el itself), or null
  *   formLabel(form)
  *   route()              label of the current view
@@ -214,7 +215,7 @@ export function createCollectors(core, page, options = {}) {
       markDirty(el);
       if (c.type !== "text") return;
       const s = fieldState(el);
-      if (s.prevLen >= o.draftMin && c.len === 0 && s.typed >= o.draftMin) {
+      if (c.draft !== false && s.prevLen >= o.draftMin && c.len === 0 && s.typed >= o.draftMin) {
         core.record("edited", { label: c.label, detail: ph("erasedDraft", { label: c.label }) });
         core.addCue("erased");
       }

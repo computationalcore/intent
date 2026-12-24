@@ -251,6 +251,20 @@ test("edits: a draft written and erased is a point; deleting text that was alrea
   assert.deepEqual(cues(core), ["erased"]);
 });
 
+test("edits: a date emptied by one key to correct it is not an erased draft", () => {
+  const { page, core } = setup();
+  const born = el();
+  page.controls.set(born, ctl(born, { type: "text", label: "Birthday", draft: false }));
+  typing(page, born, 8, 0);
+  page.controls.set(born, ctl(born, { type: "text", label: "Birthday", len: 10, filled: true, draft: false }));
+  page.input(born);
+  page.key(born, "Backspace");
+  page.controls.set(born, ctl(born, { type: "text", label: "Birthday", len: 0, filled: false, draft: false }));
+  page.input(born);
+  assert.deepEqual(points(core).slice(1), []);
+  assert.deepEqual(cues(core), []);
+});
+
 test("edits: a form touched and left behind by a page change is unfinished; a submitted one is not", () => {
   const { page, core } = setup();
   const email = el(), contact = el(), other = el();

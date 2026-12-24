@@ -149,7 +149,8 @@ export function controlOf(el, root = ROOT()) {
     type = INPUT_TYPES[t] ?? "text";
   }
   else type = ROLE_TYPES[role] ?? null;
-  if (type === "typed") type = open ? "value" : "text";          // a number or a date somebody typed: its value only where the product says so
+  const typed = type === "typed";
+  if (typed) type = open ? "value" : "text";          // a number or a date somebody typed: its value only where the product says so
   if (!type) return null;
 
   const out = { el: c, type, label: labelOf(c, root), value: null, context: sectionOf(c, root) };
@@ -160,6 +161,7 @@ export function controlOf(el, root = ROOT()) {
   if (type === "text") {
     out.len = tag === "INPUT" || tag === "TEXTAREA" ? String(c.value ?? "").length : role === "spinbutton" ? (attr(c, "aria-valuetext") || attr(c, "aria-valuenow")).length : norm(c.textContent).length;
     out.filled = out.len > 0;
+    if (typed) out.draft = false;                                // one key can empty a date: that is no text written and thrown away
   }
   return out;
 }
