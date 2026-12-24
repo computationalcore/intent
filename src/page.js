@@ -90,7 +90,7 @@ export function labelOf(el, root = ROOT()) {
   }
   const tag = el.tagName || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
-    const lab = [...(el.labels || []), el.closest("label")].find((l) => l && !isIgnored(l) && !inEditor(l));
+    const lab = [...(el.labels || []), el.closest("label")].find((l) => l && !isIgnored(l) && !inEditor(l, TEXT));
     if (lab && norm(ownText(lab))) return norm(ownText(lab));
     if (tag === "INPUT" && /^(button|submit|reset)$/i.test(el.getAttribute("type") || "") && el.value) return norm(el.value);
   }
@@ -235,8 +235,9 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   return segs.filter(Boolean).join(" › ") || "Home";
 }
 
-/** Does the selection sit in, or touch, an ignored part or an editor? */
 const NO_TEXT = /^(checkbox|radio|button|submit|reset|file|range|color|image)$/i;   // inputs that hold no words of their own
+
+/** Does the selection sit in, or touch, an ignored part or an editor? */
 const crosses = (sel, el, inside) => isIgnored(el) || inEditor(el) || [...((inside.querySelectorAll ? inside : el)?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
 
 export function selectionOf(win = (typeof window !== "undefined" ? window : null)) {
