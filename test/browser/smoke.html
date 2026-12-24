@@ -41,8 +41,20 @@
   <p id="mixed">Your code <span data-signal-ignore>zebra 4711</span> is valid</p>
   <label>Birthday <input type="date" id="born"></label>
   <label>City <input id="city" role="combobox" aria-expanded="false"></label>
+  <label>Nickname <input id="nick"></label>
+  <div contenteditable="true"><label id="todo"><input type="checkbox" contenteditable="false"> call the zebra clinic</label> <a href="#z" id="pasted" aria-label="zebra link" title="zebra">zebra</a></div>
+  <div role="textbox" contenteditable="false" id="locked">zebra read only</div>
+  <label for="who" data-signal-ignore>Dr. Zebra</label><input type="checkbox" id="who">
+</div>
+<!-- the same words inside two web components, one closed -->
+<div id="parts"><my-note id="note" role="textbox"></my-note><my-card id="card" data-signal-ignore></my-card>
 </div>
 <div id="out"></div>
+<script>
+  for (const [name, mode] of [["my-note", "open"], ["my-card", "closed"]]) customElements.define(name, class extends HTMLElement {
+    constructor() { super(); this.root_ = this.attachShadow({ mode }); this.root_.innerHTML = "<input id=i><p id=p>zebra words</p><button id=b>zebra</button>"; }
+  });
+</script>
 <script type="module">
   import { createImplicitPrompt } from "../../src/index.js";
   history.replaceState({}, "", "/pricing");          // this page IS the pricing view
@@ -66,6 +78,24 @@
     s.addRange(r);
   };
   window.__points = () => ip.packet().points.map((p) => [p.kind, p.label, p.context ?? null, p.detail ?? null]);
+  window.__part = async (id) => {                    // type, choose the words and click inside a component
+    const host = document.getElementById(id), root = host.root_, field = root.getElementById("i");
+    field.focus();
+    for (const key of "zebra town") {
+      field.value += key;
+      field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true }));
+      field.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, data: key }));
+    }
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    field.blur();
+    const s = getSelection(), r = document.createRange();
+    s.removeAllRanges();
+    r.selectNodeContents(root.getElementById("p"));
+    s.addRange(r);
+    await new Promise((r) => setTimeout(r, 400));
+    root.getElementById("b").click();
+    s.removeAllRanges();
+  };
   // typing as far as the DOM is concerned: real elements, real focus, key + input events on the document
   window.__type = async (sel, text) => {
     const el = document.querySelector(sel);

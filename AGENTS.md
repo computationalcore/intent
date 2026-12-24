@@ -34,7 +34,7 @@ this repo's CHANGELOG.md.
    through `readiness()`. Password and payment fields are never read; typed content
    never leaves its field.
 4. **Before every commit:** `npm test` (the unit checks; the runner prints its count) green; if `src/page.js` or
-   `src/collectors.js` changed, also `npm run e2e` (33 checks, real headless Chrome via
+   `src/collectors.js` changed, also `npm run e2e` (real headless Chrome via
    agent-browser; it refuses to run against a stale server or a broken module). Keep
    browser suites sequential: the box has 2 cores.
 5. **Commit per working session** on `master`, message `session: <short goal>`. One

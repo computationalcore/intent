@@ -191,6 +191,16 @@ JS
 ab wait 450 >/dev/null
 A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="filled" && x[1]==="City") && !/zebra|chose  in/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a field with suggestions is filled in, whatever was typed"
 
+# 13c. words in a field selected with a real keyboard and mouse; what sits in a text; an ignored label
+ab scrollintoview "#nick" >/dev/null; ab click "#nick" >/dev/null; ab keyboard type "zebra nickname" >/dev/null
+ab press Control+a >/dev/null; ab wait 500 >/dev/null; ab dblclick "#nick" >/dev/null; ab wait 500 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const n = document.getElementById("nick"); return n.value === "zebra nickname" && n.selectionEnd > n.selectionStart && !/zebra/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])); })()' | tail -1)")" "private text: words selected inside a plain field"
+ab click "#todo input" >/dev/null; ab wait 450 >/dev/null; ab click "#who" >/dev/null; ab wait 450 >/dev/null
+for sel in "#pasted" "#locked"; do ab hover "$sel" >/dev/null; ab wait 1700 >/dev/null; ab click "$sel" >/dev/null; done; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => document.querySelector("#todo input").checked && document.getElementById("who").checked && !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a box and a link in a text, a read-only text, an ignored label"
+for id in note card; do ev <<< "__part('$id')" >/dev/null; done
+A "$(TRUE "$(ev <<< '(() => !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from inside a web component"
+
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'
 (() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()

@@ -5,12 +5,14 @@
  * pointer was. Things with no name carry no meaning and are dropped. Password and
  * payment fields and anything marked data-signal-ignore are never read at all. What a person
  * writes in an editor (a text area, a contenteditable block, a textbox) is never a name, a
- * section or a selection either.
+ * section or a selection either: in there only a data-signal of the page's own names a thing.
  *
  * The helpers below only need closest(), matches(), getAttribute(), tagName,
  * textContent, childNodes, querySelector(All) and getElementById, so they run in
  * Node against a small fake tree (test/page.test.js).
  */
+
+const FIELD = "textarea,[role=textbox],[role=searchbox],[role=spinbutton]";   // written in by what they are, also when switched to read only
 
 export const SEL = Object.freeze({
   actionable: '[data-signal],a,button,summary,input[type=submit],input[type=button],input[type=reset],[role=button],[role=tab],[role=menuitem],[role=link],[role=option],[role=treeitem]',
@@ -18,7 +20,7 @@ export const SEL = Object.freeze({
   section: "[data-signal-section],section,article",
   heading: "h1,h2,h3,h4",
   ignore: '[data-signal-ignore],[type=password],[type=hidden],[autocomplete^="cc-"],[name*="cvv" i],[name*="cvc" i],[name*="ssn" i],[name*="secret" i]',
-  editor: "textarea,[contenteditable],[role=textbox],[role=searchbox]",
+  editor: FIELD + ",[contenteditable]",
 });
 
 const INPUT_TYPES = {
@@ -38,10 +40,11 @@ function around(el, sel) {
 }
 export const isIgnored = (el) => !!around(el, SEL.ignore);
 
-/** Is el (inside) something a person writes in? contenteditable="false" is an island in the text around it, so the search goes on. */
+const over = (el) => el?.parentElement ?? el?.getRootNode?.().host;
+/** Is el (inside) something a person writes in? A plain contenteditable="false" is an island in the text around it, so the search goes on. */
 export function inEditor(el) {
-  for (let a = around(el, SEL.editor); a; a = around(a.parentElement ?? a.getRootNode?.().host, SEL.editor)) {
-    if (!/^false$/i.test(a.getAttribute("contenteditable") || "")) return true;
+  for (let a = around(el, SEL.editor); a; a = around(over(a), SEL.editor)) {
+    if (a.matches(FIELD) || !/^false$/i.test(a.getAttribute("contenteditable") || "")) return true;
   }
   return false;
 }
@@ -67,11 +70,14 @@ function ownText(node) {
   return out;
 }
 
+/** The name the page gave it outright. A person can paste an aria-label into a text, never a data-signal of the page. */
+const given = (el) => attr(el, "data-signal") || (inEditor(over(el)) ? "" : attr(el, "aria-label"));
+
 /** The name of a thing: explicit label first, then what it says, then what it is called. */
 export function labelOf(el, root = ROOT()) {
   if (!el || el.nodeType !== 1) return "";
-  const explicit = attr(el, "data-signal") || attr(el, "aria-label");
-  if (explicit) return explicit;
+  const explicit = given(el);
+  if (explicit || inEditor(over(el))) return explicit;           // in a text somebody writes nothing else is a name
   const by = el.getAttribute?.("aria-labelledby");
   if (by) {
     const s = by.trim().split(/\s+/).map((id) => says(root.getElementById?.(id))).filter(Boolean).join(" ");
@@ -79,14 +85,14 @@ export function labelOf(el, root = ROOT()) {
   }
   const tag = el.tagName || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
-    const lab = el.labels && el.labels[0] ? el.labels[0] : el.closest("label");
+    const lab = [...(el.labels || []), el.closest("label")].find((l) => l && !isIgnored(l) && !inEditor(l));
     if (lab) return norm(ownText(lab));
     if (tag === "INPUT" && /^(button|submit|reset)$/i.test(el.getAttribute("type") || "") && el.value) return norm(el.value);
   }
   const text = says(el);
   if (text) return text;
-  const img = el.querySelector?.("img[alt]");
-  if (img && norm(img.getAttribute("alt"))) return norm(img.getAttribute("alt"));
+  const img = [...(el.querySelectorAll?.("img[alt]") || [])].find((i) => !isIgnored(i) && !inEditor(i));
+  if (img && attr(img, "alt")) return attr(img, "alt");
   if (attr(el, "title")) return attr(el, "title");
   if ((tag === "INPUT" || tag === "TEXTAREA") && attr(el, "placeholder")) return attr(el, "placeholder");
   if (attr(el, "name")) return attr(el, "name");
@@ -96,12 +102,12 @@ export function labelOf(el, root = ROOT()) {
 
 export function sectionLabel(el) {
   if (!el) return "";
-  const explicit = attr(el, "data-signal") || attr(el, "aria-label");
+  const explicit = given(el);
   if (explicit) return explicit;
   const marker = attr(el, "data-signal-section");
   if (marker && marker !== "true") return marker;
-  const h = [...(el.querySelectorAll?.(SEL.heading) || [])].map(says).find(Boolean);        // a heading somebody wrote in an editor names nothing
-  return h || "";
+  for (const h of el.querySelectorAll?.(SEL.heading) || []) { const said = says(h); if (said) return said; }   // a heading somebody wrote in an editor names nothing
+  return "";
 }
 
 /** Name of the section (or labelled block) around el. */
@@ -117,8 +123,8 @@ function groupOf(el) {
   const legend = el.closest("fieldset")?.querySelector("legend");
   if (says(legend)) return says(legend);
   const rg = el.closest("[role=radiogroup],[role=group]");
-  if (rg) return attr(rg, "aria-label") || attr(rg, "data-signal") || null;
-  return attr(el, "name") || null;
+  if (rg) return (inEditor(over(rg)) ? "" : attr(rg, "aria-label")) || attr(rg, "data-signal") || null;
+  return inEditor(over(el)) ? null : attr(el, "name") || null;
 }
 
 /** Describe a control by type, name and (for choices) the chosen option. Text fields report length only. */
@@ -142,7 +148,7 @@ export function controlOf(el, root = ROOT()) {
   if (!type) return null;
 
   const out = { el: c, type, label: labelOf(c, root), value: null, context: sectionOf(c, root) };
-  if (type === "select") out.value = tag === "SELECT" ? norm(c.selectedOptions?.[0]?.textContent) : tag === "INPUT" ? norm(c.value) : says(c);
+  if (type === "select") out.value = tag === "SELECT" ? says(c.selectedOptions?.[0]) : tag === "INPUT" ? norm(c.value) : says(c);
   else if (type === "radio") { out.value = out.label; out.group = groupOf(c); out.context = out.group || out.context; }
   else if (type === "checkbox") { out.value = tag === "INPUT" ? !!c.checked : c.getAttribute("aria-checked") === "true"; out.group = groupOf(c); }
   else if (type === "value") out.value = tag === "INPUT" ? c.value ?? "" : (attr(c, "aria-valuetext") || c.getAttribute("aria-valuenow") || "");
@@ -222,17 +228,20 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   return segs.filter(Boolean).join(" › ") || "Home";
 }
 
-/** Does the selection touch an ignored part or an editor inside el? */
-const crosses = (sel, el) => [...(el?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
+/** Does the selection sit in, or touch, an ignored part or an editor? */
+const crosses = (sel, el) => isIgnored(el) || inEditor(el) || [...(el?.querySelectorAll?.(SEL.ignore + "," + SEL.editor) || [])].some((n) => n.tagName !== "INPUT" && (n.matches(SEL.ignore) || inEditor(n)) && sel.containsNode?.(n, true));
 
 export function selectionOf(win = (typeof window !== "undefined" ? window : null)) {
   const sel = win.getSelection?.();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
   const text = norm(sel.toString());
   if (text.length < 2 || text.length > 400) return null;        // a stray mark, or select-all
-  const node = sel.getRangeAt(0).commonAncestorContainer;
-  const el = node.nodeType === 1 ? node : node.parentElement;
-  if (inEditor(el) || crosses(sel, el)) return null;            // their own words, or a span over a part nobody may read
+  let field = win.document.activeElement;
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+  if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) return null;   // browsers differ in what they say of a selection inside a field
+  const els = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i).commonAncestorContainer).map((n) => (n.nodeType === 1 ? n : n.parentElement));
+  if (els.some((e) => crosses(sel, e))) return null;            // their own words, or a span over a part nobody may read
+  const el = els[0];
   return { text, container: el, context: sectionOf(el, win.document) };
 }
 
@@ -279,7 +288,7 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
     actionTarget: (el) => actionTarget(el, doc),
     control: (el) => controlOf(el, doc),
     formOf: (el) => el?.form ?? (el?.tagName === "FORM" ? el : null) ?? null,
-    formLabel: (form) => attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name"),
+    formLabel: (form) => (inEditor(over(form)) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
     route: () => routeLabel(doc.location.pathname, doc.location.hash, doc),
     selection: () => selectionOf(win),
     sectionLabel: (el) => sectionOf(el, doc),

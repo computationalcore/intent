@@ -434,6 +434,19 @@ test("private text: names around it stay useful", () => {
   assert.equal(labelOf(h("div", { role: "textbox", contenteditable: "true", title: "Message" }, text("see you at 8"))), "Message");
 });
 
+test("private text: in an editor only a data-signal of the page names a thing; a label nobody may read names no field", () => {
+  const inner = (e) => h("div", { contenteditable: "true" }, h("p", {}, e)).childNodes[0].childNodes[0];
+  const d = doc(h("div"));
+  assert.equal(labelOf(inner(h("a", { "data-signal": "Mention", "aria-label": "Ana", href: "#a" }, text("@Ana"))), d), "Mention");
+  assert.equal(labelOf(inner(h("a", { "aria-label": "Ana", title: "Ana", href: "#a" }, text("@Ana"))), d), "");
+  for (const [mark, said] of [[{ "data-signal-ignore": "" }, "Reason"], [{}, "Dr. Lima"]]) {
+    const form = h("form", {}, h("label", { for: "a", ...mark }, text("Dr. Lima")), h("input", { id: "a", placeholder: "Reason" }));
+    assert.equal(labelOf(form.childNodes[1], d), said);
+  }
+  assert.equal(labelOf(h("button", {}, h("i", { "data-signal-ignore": "" }, h("img", { alt: "Dr. Lima" })), h("img", { alt: "Open" })), d), "Open", "the picture that may be read");
+  assert.equal(labelOf(h("div", { role: "textbox", contenteditable: "false", "aria-label": "Notes" }, text("mine")), d), "Notes", "read only, it is still their text");
+});
+
 test("private text: a selection in an editor or across an ignored part is dropped; one beside it is kept", () => {
   const secret = h("b", { "data-signal-ignore": "" }, text("4711"));
   const root = h("section", {}, h("h2", {}, text("FAQ")), h("p", {}, text("Your code "), secret, text(" is valid")), h("textarea", { "aria-label": "Q" }), h("div", { contenteditable: "true", "aria-label": "Notes" }, text("my own words")));
@@ -443,6 +456,19 @@ test("private text: a selection in an editor or across an ignored part is droppe
   assert.equal(pick(p, "code 4711 is", [secret]), null);
   assert.equal(pick(root, "valid my own", [notes]), null);
   assert.equal(pick(p, "is valid").text, "is valid");
+  const two = (...els) => selectionOf({ document: doc(root), getSelection: () => ({ isCollapsed: false, rangeCount: els.length, toString: () => "two parts", getRangeAt: (i) => ({ commonAncestorContainer: els[i] }), containsNode: () => false }) });
+  assert.equal(two(p, notes), null, "every part of a selection counts, not the first");
+  assert.equal(two(p, secret), null);
+  assert.equal(two(p, p).text, "two parts");
+});
+
+test("private text: what is selected inside a field is theirs, whatever the browser says about it", () => {
+  const root = h("p", {}, h("input", { type: "text" }), text("words"));
+  const pick = (activeElement) => selectionOf({ document: { ...doc(root), activeElement }, getSelection: () => ({ isCollapsed: false, rangeCount: 1, toString: () => "words", getRangeAt: () => ({ commonAncestorContainer: root }), containsNode: () => false }) });
+  assert.equal(pick(root.childNodes[0]), null);
+  assert.equal(pick(h("textarea")), null);
+  assert.equal(pick({ tagName: "MY-FIELD", shadowRoot: { activeElement: h("input") } }), null, "also in an open web component");
+  assert.equal(pick(h("body")).text, "words");
 });
 
 test("private text: one secret in every place a page can hold it, and nothing this module returns carries it", () => {
@@ -457,8 +483,14 @@ test("private text: one secret in every place a page can hold it, and nothing th
     h("fieldset", {}, h("legend", { "data-signal-ignore": "" }, t()), h("input", { type: "radio" })),
     h("div", { role: "combobox", contenteditable: "true" }, t()), h("input", { role: "combobox", value: X }),
     ...["number", "date", "time", "month", "week", "datetime-local", "text", "email", "search", "tel", "url"].map((type) => h("input", { type, value: X })),
-    h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }), h("div", { role: "searchbox" }, t()));
-  const d = doc(root), all = root.querySelectorAll("[id]").concat(["main", "section", "div", "span", "p", "h1", "h2", "h3", "a", "button", "label", "legend", "fieldset", "input", "textarea"].flatMap((s) => root.querySelectorAll(s)));
+    h("div", { contenteditable: "true", role: "textbox" }, h("img", { alt: X }), h("label", {}, h("input", { type: "checkbox" }), t()), h("label", {}, h("input", { type: "radio", name: X }), t()),
+      h("label", { for: "out" }, t()), h("select", { "data-signal": "Pick" }, h("option", {}, t())), h("a", { href: "#x", title: X, "aria-label": X }, h("img", { alt: X })),
+      h("div", { role: "radiogroup", "aria-label": X }, h("button", { role: "radio", "data-signal": "One" })), h("section", { "aria-label": X }, h("p", {}, t()))),
+    h("input", { id: "out", type: "text" }), h("label", { for: "far", "data-signal-ignore": "" }, t()), h("div", { "data-signal-ignore": "" }, h("label", { for: "far" }, t())), h("input", { id: "far", type: "checkbox" }),
+    h("button", {}, h("span", { "data-signal-ignore": "" }, h("img", { alt: X }))), h("div", { role: "textbox", contenteditable: "false" }, t(), h("a", { href: "#y" }, t())),
+    h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }, t()), h("div", { role: "searchbox" }, t()));
+  for (const s of root.querySelectorAll("select")) s.selectedOptions = s.querySelectorAll("option");
+  const d = doc(root), all = root.querySelectorAll("[id]").concat(["main", "section", "div", "span", "p", "h1", "h2", "h3", "a", "button", "label", "legend", "fieldset", "input", "textarea", "select", "img"].flatMap((s) => root.querySelectorAll(s)));
   assert.ok(all.length > 40);
   for (const e of all) {
     const { el, ...control } = controlOf(e, d) || {};

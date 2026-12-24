@@ -77,7 +77,7 @@ words, and they never read content or show timing:
 | `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice, and at least nine visits among them |
 | `dead-end` | opened Security but left right away | a view opened for the first time and left within `quickMs` (1.5 s) without doing anything there |
 | `rereading` | read Refunds more than once | a `reread` on the same stay in its view, or two anyway (coming back to a tab re-reads its section; that alone is not re-reading) |
-| `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing | two or more hover rests on options of one named group (desktop) |
+| `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing · looked at Starter and Team | two or more hover rests on options of one named group (desktop). "Before choosing" only for a choice in that group; when something else was changed after, neither is claimed |
 | `drafts` | erased 2 drafts in Question | a draft erased more than once in the same field |
 
 Every pattern lists its `support`: the point ids it rests on. The packet marks each point
@@ -94,8 +94,8 @@ the kind's own wording.
 
 **Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context, detail })`,
 takes a point back when the user undoes the action, so the trail never claims something
-that is no longer true. Without `detail` it is the latest one that fits. A point recorded several times loses one; suggestions still on
-the table lose it too.
+that is no longer true. Without `detail` it is the latest one that fits. A point recorded
+several times loses one; suggestions still on the table lose it too.
 
 **Your own kinds.** A product has its own vocabulary (pins, exclusions, places explored).
 Register it once and `record()` it like any other point:
@@ -125,9 +125,23 @@ works the same way: `data-signal` on a map's dots and groups is enough.
 **Never read.** `[data-signal-ignore]` subtrees, `type=password`, `type=hidden`,
 `autocomplete="cc-*"`, `name` containing cvv / cvc / ssn / secret. Text field content is
 never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
-That holds for text areas, `contenteditable` blocks and ARIA textboxes too: their text is never
-a name or a selection. A number, date or time field gives its value only under
-`data-signal-value` (on the field or around it): `<label data-signal-value>Seats <input type="number"></label>`.
+That holds for text areas, `contenteditable` blocks and ARIA text fields too, also when they are read only: their text
+is never a name or a selection. Inside one, only a `data-signal` names a thing: an `aria-label`, an `alt` or a `title`
+there may have been pasted. An ignored `<label>` gives no name; the field goes by its placeholder or `name`. A number,
+date or time field gives its value only under `data-signal-value` (on the field or around it):
+`<label data-signal-value>Seats <input type="number"></label>`.
+
+Of a web component only the component itself is seen (its name, a click on it), never what is typed in it. Put
+`data-signal-ignore` on the component or outside it: a mark inside one, around a `<slot>`, does not hold for what the
+page puts in the slot. Nothing inside a frame is read.
+
+**What only the page can know.** A name the page shows is read as a name, also when it repeats what somebody typed. Put
+`data-signal-ignore` on these, or give them a `data-signal`:
+- typed text that is copied into an `aria-label`, a heading, a button or a row of a list
+- a suggestion that is clicked: "filled in City" hides the value, a click on the option says "clicked Lisbon"
+- a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, which is
+  never read
+- a page that is one large editor (`document.designMode = "on"`)
 
 ## Timing cues (internal, never shown)
 
@@ -217,6 +231,6 @@ the counts (views, returns, shapes per kind, cues fired) without a single word o
 
 ```
 npm test          # node --test, the unit checks (the runner prints its count), no install (Node >= 20)
-npm run e2e       # real headless Chrome through agent-browser, 33 checks
+npm run e2e       # real headless Chrome through agent-browser
 npm run size      # bytes and gzip of src/
 ```

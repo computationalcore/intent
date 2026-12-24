@@ -100,11 +100,12 @@ Details: [demo/README.md](demo/README.md).
 
 | Reads | Never reads |
 |---|---|
-| the **name** of what was clicked, changed or selected (`data-signal`, `aria-label`, `<label>`, text) | typed content: a text field, a rich text editor, a number or a date is recorded by its name only, and words selected in an editor not at all |
+| the **name** of what was clicked, changed or selected (`data-signal`, `aria-label`, `<label>`, text) | typed content: a text field, a rich text editor, a number or a date is recorded by its name, and only its length is read; words selected in an editor or a field not at all |
 | routes and in-page views (tabs, anchors, `pushState`) | password, hidden and payment fields (`autocomplete="cc-*"`, cvv / cvc / ssn / secret) |
 | which named sections were read, and re-read | anything inside `[data-signal-ignore]`, also when it sits in a named button or a selection |
 | edit **rhythm**: pauses, backspace bursts, undo, an erased draft, a form left unfinished | pointer coordinates or paths |
 | a pointer resting on a named thing (opt-in, mouse and pen only) | anything a touchscreen does not emit: no hover is inferred from touch |
+| a web component as one thing: its name, a click on it | what is typed inside a web component, and anything inside a frame |
 
 ## Guarantees
 
@@ -115,7 +116,7 @@ Details: [demo/README.md](demo/README.md).
   a settled id can never be proposed again in that tab. Rejections ride along in the
   packet so the model does not offer them twice, including ones the product knows about
   without having proposed anything.
-- **Small.** About 15 KB gzipped with the comments, zero dependencies.
+- **Small.** About 24 KB gzipped with the comments, zero dependencies.
 - **Honest about the device.** `platform` is `desktop`, `touch` or `hybrid` once a pointer
   has shown itself; until then the device's own capability hint, or `unknown`.
 

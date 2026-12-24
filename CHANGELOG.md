@@ -3,10 +3,14 @@
 ## Unreleased
 
 - **what a person writes in an editor is never read as a name, a section or a selection** (a text area, a `contenteditable`
-  block, `role="textbox"` / `"searchbox"`). Before, an editor without a name was named by its text, so a click or a resting
-  pointer recorded the draft, and selecting one's own words recorded them. An unnamed text area now takes its `placeholder`.
+  block, `role="textbox"` / `"searchbox"` / `"spinbutton"`, read only or not). Before, an editor without a name was named
+  by its text, so a click or a resting pointer recorded the draft, and selecting one's own words recorded them. An unnamed
+  text area now takes its `placeholder`.
+- **inside an editor only a `data-signal` names a thing.** A link, a picture or a to-do box in a text was named by its
+  words, its `alt` or its `title`.
 - **an ignored part stays ignored inside something that is read**: its text is left out of the name of the button, label,
-  legend, heading or section around it, and a selection that touches it is not recorded.
+  legend, heading or section around it, so is a picture in it, and a selection that touches it is not recorded. A
+  `<label>` that is ignored itself no longer names its field.
 - **a number, a date or a time is recorded as filled in, no longer with its value** ("filled in Birthday", before "set
   Birthday to 1961-07-09"). Where the value is no secret, `data-signal-value` on the field or around it brings it back:
   "set Seats to 3". Sliders and color fields are unchanged.
@@ -14,12 +18,15 @@
   out of the story, not one.
 - `retract(kind, fields)` finds the choice by its `detail`; without one it takes the latest that fits (before: the
   first, so undoing "Starter" could remove "Pro"). Long selections and statements are found too.
-- "weighed Starter and Team before choosing" is said only when the change was in that group, not after any change.
+- "weighed Starter and Team before choosing" is said only when the change was in that group. When something else was
+  changed after, it is "looked at Starter and Team", no longer "without choosing": nobody can tell.
 - `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
   open all day keeps seeing new ones (before: none after the first 200).
 - a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
   `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
 - a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it.
+- text selected inside a plain field is left out by the field itself, not only because browsers happen to call that
+  selection collapsed (they all do today). Every part of a selection is checked, not the first.
 
 ## 0.4.1 (2026-12-24)
 
