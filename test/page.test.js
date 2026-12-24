@@ -461,6 +461,7 @@ test("names: the buttons and the field of a number stepper keep theirs, its numb
   assert.equal(hoverTarget(more, d).label, "More seats");
   assert.deepEqual([controlOf(field, d).label, controlOf(field, d).value, controlOf(field, d).len], ["Seats", null, 1]);
   assert.equal(labelOf(bare, d), "");
+  assert.deepEqual([controlOf(field, d).draft, controlOf(h("input", { type: "date" }), d).draft, controlOf(h("textarea"), d).draft], [false, false, undefined], "what one key can empty is no draft");
   assert.equal(labelOf(h("div", { contenteditable: "true" }, h("div", { role: "spinbutton" }, h("button", { "aria-label": "Ana" }))).querySelector("button"), d), "", "a stepper in a text somebody writes is in that text");
 });
 
