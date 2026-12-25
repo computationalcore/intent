@@ -347,6 +347,20 @@ test("a page opened from the disk never tells the person's folders, and a link i
   page.destroy();
 });
 
+test("a form in an ignored part keeps its name, also when a field outside belongs to it", () => {
+  const { win, doc: d } = fakeWindowDoc();
+  const page = createPage(win, d);
+  for (const name of [{ "aria-label": "Divorce papers" }, { "data-signal": "Divorce papers" }, { name: "Divorce papers" }]) {
+    const root = h("main", {}, h("div", { "data-signal-ignore": "" }, h("form", { id: "f", ...name })), h("form", name));
+    const [hidden, open] = [root.childNodes[0].childNodes[0], root.childNodes[1]];
+    const field = h("input", { type: "text", form: "f" });
+    field.form = hidden;                                       // what form="f" does in a browser
+    assert.equal(page.formLabel(page.formOf(field)), "");
+    assert.equal(page.formLabel(open), "Divorce papers");
+  }
+  page.destroy();
+});
+
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {
   const { win, doc, ioInstances } = fakeWindowDoc();
   const page = createPage(win, doc);

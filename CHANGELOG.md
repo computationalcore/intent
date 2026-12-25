@@ -37,6 +37,8 @@
 - **a page opened from the disk no longer tells the person's folders.** On a `file:` address (a double click, a desktop
   app) the route was the path on the disk, so the story for a model could begin with "opened Users › Maria lopes ›
   Private". It is "Home" now, or the name after the `#`. Addresses on the web are named as before.
+- **a form inside an ignored part keeps its name to itself**, also when a field outside belongs to it (`form="…"`): a form
+  left half filled is then "started a form and left it unfinished", without the name.
 
 ## 0.4.1 (2026-12-24)
 

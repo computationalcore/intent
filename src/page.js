@@ -301,7 +301,7 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
     actionTarget: (el) => actionTarget(el, doc),
     control: (el) => controlOf(el, doc),
     formOf: (el) => el?.form ?? (el?.tagName === "FORM" ? el : null) ?? null,
-    formLabel: (form) => (inText(form) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
+    formLabel: (form) => (isIgnored(form) ? "" : inText(form) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
     route: () => routeLabel(placeOf(doc.location), doc.location.hash, doc),
     selection: () => selectionOf(win),
     sectionLabel: (el) => sectionOf(el, doc),
