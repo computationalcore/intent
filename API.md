@@ -143,6 +143,10 @@ page puts in the slot. Nothing inside a frame is read.
 - a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, before or
   after the `#`: it is never read
 - a page that is one large editor (`document.designMode = "on"`)
+- the person's folders in the address of a desktop app with a scheme of its own (`my-app://c:/Users/maria/…`)
+
+A page opened from the disk (`file:`, `content:`) has the person's folders for an address, so its path is never read: the
+view is "Home", or the name after the `#`. Name your screens there with `visit(label)`.
 
 ## Timing cues (internal, never shown)
 

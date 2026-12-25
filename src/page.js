@@ -221,8 +221,8 @@ export function hoverTarget(el, root = ROOT()) {
   return sl ? { label: sl, context: null } : null;
 }
 
-/** Where the page is. A page opened from the disk (a double click, a desktop app) has the person's own folders for an address: never a place. */
-const placeOf = (loc) => (loc?.protocol === "file:" ? "/" : loc?.pathname ?? "/");
+/** Where the page is. A page opened from the disk (a double click, a desktop app, a phone's file manager) has the person's own folders for an address, a data: page its own text: never a place. */
+const placeOf = (loc) => (/^(file|content|data|blob):$/.test(loc?.protocol) ? "/" : loc?.pathname ?? "/");
 
 /** "/docs/getting-started#refunds" -> "Docs › Getting started › Refunds"; "/" -> "Home"; a trailing file name is dropped. */
 export function routeLabel(pathname = "/", hash = "", root = ROOT()) {

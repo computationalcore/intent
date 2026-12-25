@@ -342,6 +342,10 @@ test("a page opened from the disk never tells the person's folders, and a link i
   const root = h("main", {}, h("a", { href: "#refunds" }, text("See refunds")));
   Object.defineProperty(root.childNodes[0], "ownerDocument", { value: d, configurable: true });
   assert.equal(page.actionTarget(root.childNodes[0]).label, "Refunds");
+  for (const [protocol, pathname] of [["content:", "/storage/emulated/0/Maria-Lopes/index.html"], ["data:", "text/html,<h1>Dear Anna</h1>"], ["blob:", "https://shop.example/0b1c"]]) {
+    d.location = { protocol, pathname, hash: "" };
+    assert.equal(page.route(), "Home", protocol);
+  }
   d.location = { protocol: "https:", pathname: "/users/maria/index.html", hash: "" };
   assert.equal(page.route(), "Users › Maria", "an address on the web stays as it was");
   page.destroy();
