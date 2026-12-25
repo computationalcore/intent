@@ -375,12 +375,24 @@ test("route: what stands in the address as a value is not a place, before the # 
   assert.equal(actionTarget(link, d).label, "Search");
 });
 
+test("route: a value written the old way, encoded or beside a broken % is still a value", () => {
+  for (const [path, hash, says] of [
+    ["/cart;jsessionid=1A2B3C", "", "Cart"], ["/a/index.html;jsessionid=1A2B3C", "", "A"], ["/search/q=knee-pain", "", "Search"],
+    ["/search%3Fq%3Dknee", "", "Search"], ["/search%253Fq%253Dknee", "", "Search"], ["/search%3Fq%3Dknee%zz", "", "Search"],
+    ["/", "#/search%3Fknee", "Search"], ["/", "#/cart;jsessionid=1A2B3C", "Cart"], ["/", "#access_token%3DeyJ/abc%zz", "Home"],
+    ["/caf%C3%A9", "#/men%C3%BC/a%20b", "Café › Menü › A b"], ["/100%", "#/50%", "100% › 50%"],
+  ]) assert.equal(routeLabel(path, hash), says, path + hash);
+});
+
 test("route: a link to a heading nobody may read does not tell it through its id", () => {
   const d = doc(h("main", {},
     h("div", { "data-signal-ignore": "" }, h("h2", { id: "divorce-papers" }, text("Divorce papers"))),
     h("section", { id: "my-debts" }, h("h2", { "data-signal-ignore": "" }, text("My debts"))),
-    h("div", { contenteditable: "true" }, h("h2", { id: "dear-anna" }, text("Dear Anna")))));
-  for (const id of ["divorce-papers", "my-debts", "dear-anna"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
+    h("div", { contenteditable: "true" }, h("h2", { id: "dear-anna" }, text("Dear Anna"))),
+    h("h2", { id: "diagnóstico", "data-signal-ignore": "" }, text("Diagnóstico")), h("h2", { id: "ill?-since-may", "data-signal-ignore": "" }, text("Ill? Since May")),
+    h("h2", { id: "öffnungszeiten" }, text("Wann wir offen haben"))));
+  assert.equal(routeLabel("/faq", "#%C3%B6ffnungszeiten", d), "Faq › Wann wir offen haben");
+  for (const id of ["divorce-papers", "divorce-papers?from=mail", "my-debts", "dear-anna", "diagnóstico", "diagn%C3%B3stico", "ill?-since-may"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
 });
 
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {

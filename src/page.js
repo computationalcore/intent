@@ -224,18 +224,21 @@ export function hoverTarget(el, root = ROOT()) {
 /** Where the page is. A page opened from the disk (a double click, a desktop app, a phone's file manager) has the person's own folders for an address, a data: page its own text: never a place. */
 const placeOf = (loc) => (/^(file|content|data|blob):$/.test(loc?.protocol) ? "/" : loc?.pathname ?? "/");
 
+const plain = (s) => { s = s.replace(/%(?:25)*3([bdf])/gi, (_, c) => ({ b: ";", d: "=", f: "?" })[c.toLowerCase()]); try { return decodeURIComponent(s); } catch { return s; } };
+/** An address without its values: what follows ";" or "?", and anything with "=" (the id of a visit, a search, a sign-in that came back with its token). */
+const nameIn = (s) => { s = plain(s).split(/[;?]/)[0]; return s.includes("=") ? "" : s; };
+
 /** "/docs/getting-started#refunds" -> "Docs › Getting started › Refunds"; "/" -> "Home"; a trailing file name is dropped. */
 export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   const pretty = (s) => { s = s.replace(/[-_]+/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
-  let segs = pathname.split("/").filter(Boolean).map((s) => { try { return pretty(decodeURIComponent(s)); } catch { return pretty(s); } });
+  let segs = pathname.split("/").map(nameIn).filter(Boolean).map(pretty);
   if (segs.length > 1 && /\.\w{1,5}$/.test(segs[segs.length - 1])) segs.pop();
-  let h = hash.replace(/^#\/?/, "").split("?")[0];
-  if (/=|%3d/i.test(h)) h = "";                                  // a search, or a sign-in that came back with its token: values, not a place
+  const h = hash.replace(/^#\/?/, "");
   if (h) {
-    const target = !h.includes("/") && root?.getElementById?.(h);
+    const target = !h.includes("/") && [h, plain(h), nameIn(h)].map((id) => id && root?.getElementById?.(id)).find(Boolean);   // "é" is %C3%A9 in an address
     const head = target && (target.matches?.(SEL.heading) ? target : target.querySelector?.(SEL.heading));
     const hidden = [target, head].some((e) => e && (isIgnored(e) || inEditor(e)));   // an id is often made from the heading
-    if (!hidden) segs = segs.concat(says(head) ? [says(head)] : h.split("/").filter(Boolean).map(pretty));
+    if (!hidden) segs = segs.concat(says(head) ? [says(head)] : nameIn(h).split("/").filter(Boolean).map(pretty));
   }
   return segs.filter(Boolean).join(" › ") || "Home";
 }
