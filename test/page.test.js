@@ -380,6 +380,7 @@ test("route: a value written the old way, encoded or beside a broken % is still 
     ["/cart;jsessionid=1A2B3C", "", "Cart"], ["/a/index.html;jsessionid=1A2B3C", "", "A"], ["/search/q=knee-pain", "", "Search"],
     ["/search%3Fq%3Dknee", "", "Search"], ["/search%253Fq%253Dknee", "", "Search"], ["/search%3Fq%3Dknee%zz", "", "Search"],
     ["/", "#/search%3Fknee", "Search"], ["/", "#/cart;jsessionid=1A2B3C", "Cart"], ["/", "#access_token%3DeyJ/abc%zz", "Home"],
+    ["/cart%3Bjsessionid%3D1A2B3C", "", "Cart"], ["/", "#/search?q=c#minor", "Search"], ["/", "#/search%3Fc#minor", "Search"], ["/", "#/faq#token=eyJ", "Faq"],
     ["/caf%C3%A9", "#/men%C3%BC/a%20b", "Café › Menü › A b"], ["/100%", "#/50%", "100% › 50%"],
   ]) assert.equal(routeLabel(path, hash), says, path + hash);
 });
@@ -390,9 +391,15 @@ test("route: a link to a heading nobody may read does not tell it through its id
     h("section", { id: "my-debts" }, h("h2", { "data-signal-ignore": "" }, text("My debts"))),
     h("div", { contenteditable: "true" }, h("h2", { id: "dear-anna" }, text("Dear Anna"))),
     h("h2", { id: "diagnóstico", "data-signal-ignore": "" }, text("Diagnóstico")), h("h2", { id: "ill?-since-may", "data-signal-ignore": "" }, text("Ill? Since May")),
+    h("h2", { id: "maria-lopes" }, h("span", { "data-signal-ignore": "" }, text("Maria Lopes"))),
+    h("h2", { id: "loan-#2", "data-signal-ignore": "" }, text("Loan #2")), h("div", { id: "/debts", "data-signal-ignore": "" }, text("Debts")),
+    h("section", { id: "about" }, h("h2", {}, h("img", { alt: "Acme" }))),
     h("h2", { id: "öffnungszeiten" }, text("Wann wir offen haben"))));
   for (const id of ["%C3%B6ffnungszeiten", "%C3%B6ffnungszeiten?next=/home"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq › Wann wir offen haben", id);
-  for (const id of ["divorce-papers", "divorce-papers?from=mail", "divorce-papers?next=/home", "divorce-papers;v=a/b", "divorce-papers/", "diagn%C3%B3stico?q=caf%E9", "my-debts", "dear-anna", "diagnóstico", "diagn%C3%B3stico", "ill?-since-may"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
+  for (const id of ["divorce-papers", "divorce-papers?from=mail", "divorce-papers?next=/home", "divorce-papers;v=a/b", "divorce-papers/", "//divorce-papers", "maria-lopes", "loan-#2", "/debts", "diagn%C3%B3stico?q=caf%E9", "my-debts", "dear-anna", "diagnóstico", "diagn%C3%B3stico", "ill?-since-may"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
+  for (const h of ["#/faq#divorce-papers", "#/faq#/divorce-papers"]) assert.equal(routeLabel("/", h, d), "Faq", "an app that keeps its views after the #");
+  assert.equal(routeLabel("/", "#about", d), "About", "a heading that is only a picture hides nothing");
+  assert.equal(routeLabel("/", "#/faq#%C3%B6ffnungszeiten", d), "Faq › Wann wir offen haben");
 });
 
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {

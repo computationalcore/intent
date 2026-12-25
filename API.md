@@ -145,6 +145,8 @@ page puts in the slot. Nothing inside a frame is read.
 - a secret that is a part of the path or stands alone after the `#`: `/reset/8TzkeY…`, `/#8TzkeY…`. Nothing tells it from
   a name. Take it out of the address before `intent()` runs (`history.replaceState`), and put none there later.
   `visit(label)` adds a name, the address is still told
+- the `id` of an ignored heading, when the address names it before the heading is on the page: give it an `id` that says
+  nothing
 - a page that is one large editor (`document.designMode = "on"`)
 - the person's folders in the address of a desktop app with a scheme of its own (`my-app://c:/Users/maria/…`)
 

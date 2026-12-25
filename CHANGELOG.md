@@ -44,8 +44,9 @@
   pain", and a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home". The same for
   what follows a `;` (`/cart;jsessionid=…` is "Cart"), for a part of the path with a `=` in it, and for all of these when
   they are encoded (`%3F`, `%3D`). A plain part of the path is still a name: `/search/knee-pain`.
+  After the `#`, all that follows a `;` or `?` goes. A `=` before them takes the whole part with it, up to a second `#`.
 - a link to a heading in an ignored part or in an editor no longer tells it through its `id` (`#divorce-papers`,
-  `#diagn%C3%B3stico`).
+  `#diagn%C3%B3stico`, `#/faq#divorce-papers`), once the heading is on the page.
 
 ## 0.4.1 (2026-12-24)
 

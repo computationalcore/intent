@@ -233,12 +233,15 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   const pretty = (s) => { s = s.replace(/[-_]+/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
   let segs = pathname.split("/").map(nameIn).filter(Boolean).map(pretty);
   if (segs.length > 1 && /\.\w{1,5}$/.test(segs[segs.length - 1])) segs.pop();
-  const h = hash.replace(/^#\/?/, "");
+  const whole = hash.replace(/^#/, ""), byId = (id) => id && root?.getElementById?.(id);
+  let h = whole.replace(/^\/+/, "");
+  const i = h.search(/[#;?=]|%(?:25)*3[bdf]/i), views = (s) => nameIn(s).split("/").filter(Boolean).map(pretty);
+  if (h[i] === "#" && !byId(plain(h))) { segs = segs.concat(views(h.slice(0, i))); h = h.slice(i + 1).replace(/^\/+/, ""); }   // "#/faq#refunds": a view named after the #, then a place in it
   if (h) {
-    const target = [h, plain(h), nameIn(h), nameIn(h).replace(/\/+$/, "")].map((id) => id && root?.getElementById?.(id)).find(Boolean);   // "é" is %C3%A9 in an address
+    const target = [whole, plain(whole), h, plain(h), nameIn(h), nameIn(h).replace(/\/+$/, "")].map(byId).find(Boolean);   // "é" is %C3%A9 in an address
     const head = target && (target.matches?.(SEL.heading) ? target : target.querySelector?.(SEL.heading));
-    const hidden = [target, head].some((e) => e && (isIgnored(e) || inEditor(e)));   // an id is often made from the heading
-    if (!hidden) segs = segs.concat(says(head) ? [says(head)] : nameIn(h).split("/").filter(Boolean).map(pretty));
+    const hidden = [target, head].some((e) => e && (isIgnored(e) || inEditor(e))) || (head && !says(head) && head.querySelector?.(SEL.ignore + "," + SEL.editor));   // an id is often made from the heading
+    if (!hidden) segs = segs.concat(says(head) ? [says(head)] : views(h));
   }
   return segs.filter(Boolean).join(" › ") || "Home";
 }
