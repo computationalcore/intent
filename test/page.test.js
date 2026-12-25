@@ -332,6 +332,21 @@ test("createPage: route changes are caught from history calls, hash events and t
   assert.equal(seen.length, 3, "nothing left running");
 });
 
+test("a page opened from the disk never tells the person's folders, and a link inside it goes by the same name", () => {
+  const { win, doc: d } = fakeWindowDoc();
+  d.location = { protocol: "file:", pathname: "/Users/maria-lopes/Private/divorce/index.html", hash: "" };
+  const page = createPage(win, d);
+  assert.equal(page.route(), "Home");
+  d.location.hash = "#refunds";
+  assert.equal(page.route(), "Refunds");
+  const root = h("main", {}, h("a", { href: "#refunds" }, text("See refunds")));
+  Object.defineProperty(root.childNodes[0], "ownerDocument", { value: d, configurable: true });
+  assert.equal(page.actionTarget(root.childNodes[0]).label, "Refunds");
+  d.location = { protocol: "https:", pathname: "/users/maria/index.html", hash: "" };
+  assert.equal(page.route(), "Users › Maria", "an address on the web stays as it was");
+  page.destroy();
+});
+
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {
   const { win, doc, ioInstances } = fakeWindowDoc();
   const page = createPage(win, doc);

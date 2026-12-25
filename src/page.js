@@ -194,7 +194,7 @@ export function actionTarget(el, root = ROOT()) {
   }
   if (nav === "anchor" && !inText(a)) {
     // named the way the route will be once the hash changes, so the two records merge into one
-    out.label = routeLabel(a.ownerDocument?.location?.pathname ?? "/", a.getAttribute("href"), root);
+    out.label = routeLabel(placeOf(a.ownerDocument?.location), a.getAttribute("href"), root);
   }
   return out;
 }
@@ -220,6 +220,9 @@ export function hoverTarget(el, root = ROOT()) {
   const sl = s ? sectionLabel(s) : "";
   return sl ? { label: sl, context: null } : null;
 }
+
+/** Where the page is. A page opened from the disk (a double click, a desktop app) has the person's own folders for an address: never a place. */
+const placeOf = (loc) => (loc?.protocol === "file:" ? "/" : loc?.pathname ?? "/");
 
 /** "/docs/getting-started#refunds" -> "Docs › Getting started › Refunds"; "/" -> "Home"; a trailing file name is dropped. */
 export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
@@ -299,7 +302,7 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
     control: (el) => controlOf(el, doc),
     formOf: (el) => el?.form ?? (el?.tagName === "FORM" ? el : null) ?? null,
     formLabel: (form) => (inText(form) ? attr(form, "data-signal") : attr(form, "aria-label") || attr(form, "data-signal") || attr(form, "name")),
-    route: () => routeLabel(doc.location.pathname, doc.location.hash, doc),
+    route: () => routeLabel(placeOf(doc.location), doc.location.hash, doc),
     selection: () => selectionOf(win),
     sectionLabel: (el) => sectionOf(el, doc),
     sections: () => sectionsOf(doc),
