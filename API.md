@@ -140,8 +140,8 @@ page puts in the slot. Nothing inside a frame is read.
 `data-signal-ignore` on these, or give them a `data-signal`:
 - typed text that is copied into an `aria-label`, a heading, a button or a row of a list
 - a suggestion that is clicked: "filled in City" hides the value, a click on the option says "clicked Lisbon"
-- a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, which is
-  never read
+- a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, before or
+  after the `#`: it is never read
 - a page that is one large editor (`document.designMode = "on"`)
 
 ## Timing cues (internal, never shown)

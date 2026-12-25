@@ -39,6 +39,8 @@
   Private". It is "Home" now, or the name after the `#`. Addresses on the web are named as before.
 - **a form inside an ignored part keeps its name to itself**, also when a field outside belongs to it (`form="…"`): a form
   left half filled is then "started a form and left it unfinished", without the name.
+- **a value in the address is never read, also after the `#`.** `#/search?q=knee-pain` was "opened Search?q=knee pain", and
+  a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home".
 
 ## 0.4.1 (2026-12-24)
 

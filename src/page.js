@@ -229,7 +229,8 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   const pretty = (s) => { s = s.replace(/[-_]+/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
   let segs = pathname.split("/").filter(Boolean).map((s) => { try { return pretty(decodeURIComponent(s)); } catch { return pretty(s); } });
   if (segs.length > 1 && /\.\w{1,5}$/.test(segs[segs.length - 1])) segs.pop();
-  let h = hash.replace(/^#\/?/, "");
+  let h = hash.replace(/^#\/?/, "").split("?")[0];
+  if (/=|%3d/i.test(h)) h = "";                                  // a search, or a sign-in that came back with its token: values, not a place
   if (h) {
     const target = !h.includes("/") && root?.getElementById?.(h);
     const head = target && (target.matches?.(SEL.heading) ? target : target.querySelector?.(SEL.heading));

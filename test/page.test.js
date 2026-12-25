@@ -347,7 +347,7 @@ test("a page opened from the disk never tells the person's folders, and a link i
   page.destroy();
 });
 
-test("a form in an ignored part keeps its name, also when a field outside belongs to it", () => {
+test("a form in an ignored part never gives its name, also when a field outside belongs to it", () => {
   const { win, doc: d } = fakeWindowDoc();
   const page = createPage(win, d);
   for (const name of [{ "aria-label": "Divorce papers" }, { "data-signal": "Divorce papers" }, { name: "Divorce papers" }]) {
@@ -359,6 +359,16 @@ test("a form in an ignored part keeps its name, also when a field outside belong
     assert.equal(page.formLabel(open), "Divorce papers");
   }
   page.destroy();
+});
+
+test("route: what stands in the address as a value is not a place, before the # or after it", () => {
+  assert.equal(routeLabel("/", "#/search?q=knee-pain"), "Search");
+  assert.equal(routeLabel("/docs", "#q=knee-pain"), "Docs");
+  assert.equal(routeLabel("/", "#access_token=eyJ/abc&state=x"), "Home", "a token may hold a slash");
+  const d = doc(h("main", {}));
+  const link = h("a", { href: "#/search?q=knee-pain" }, text("Search again"));
+  Object.defineProperty(link, "ownerDocument", { value: { location: { protocol: "https:", pathname: "/" } }, configurable: true });
+  assert.equal(actionTarget(link, d).label, "Search");
 });
 
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {
