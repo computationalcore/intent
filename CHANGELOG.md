@@ -40,9 +40,10 @@
   address on the web is named as before, without the values in it.
 - **a form inside an ignored part keeps its name to itself**, also when a field outside belongs to it (`form="…"`): a form
   left half filled is then "started a form and left it unfinished", without the name.
-- **a value in the address is never read, also after the `#`.** `#/search?q=knee-pain` was "opened Search?q=knee pain", and
-  a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home". The same for what follows a `;` (`/cart;jsessionid=…` is "Cart"), for a
-  part of the path with a `=` in it, and for all of these when they are encoded (`%3F`, `%3D`).
+- **what an address marks as a value is never read, also after the `#`.** `#/search?q=knee-pain` was "opened Search?q=knee
+  pain", and a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home". The same for
+  what follows a `;` (`/cart;jsessionid=…` is "Cart"), for a part of the path with a `=` in it, and for all of these when
+  they are encoded (`%3F`, `%3D`). A plain part of the path is still a name: `/search/knee-pain`.
 - a link to a heading in an ignored part or in an editor no longer tells it through its `id` (`#divorce-papers`,
   `#diagn%C3%B3stico`).
 

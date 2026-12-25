@@ -143,8 +143,8 @@ page puts in the slot. Nothing inside a frame is read.
 - a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, before or
   after the `#`: it is never read
 - a secret that is a part of the path or stands alone after the `#`: `/reset/8TzkeY…`, `/#8TzkeY…`. Nothing tells it from
-  a name. Take it out of the address before `start()` (`history.replaceState`). `visit(label)` adds a name, the address
-  is still told
+  a name. Take it out of the address before `intent()` runs (`history.replaceState`), and put none there later.
+  `visit(label)` adds a name, the address is still told
 - a page that is one large editor (`document.designMode = "on"`)
 - the person's folders in the address of a desktop app with a scheme of its own (`my-app://c:/Users/maria/…`)
 

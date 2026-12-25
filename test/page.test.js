@@ -391,8 +391,8 @@ test("route: a link to a heading nobody may read does not tell it through its id
     h("div", { contenteditable: "true" }, h("h2", { id: "dear-anna" }, text("Dear Anna"))),
     h("h2", { id: "diagnóstico", "data-signal-ignore": "" }, text("Diagnóstico")), h("h2", { id: "ill?-since-may", "data-signal-ignore": "" }, text("Ill? Since May")),
     h("h2", { id: "öffnungszeiten" }, text("Wann wir offen haben"))));
-  assert.equal(routeLabel("/faq", "#%C3%B6ffnungszeiten", d), "Faq › Wann wir offen haben");
-  for (const id of ["divorce-papers", "divorce-papers?from=mail", "my-debts", "dear-anna", "diagnóstico", "diagn%C3%B3stico", "ill?-since-may"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
+  for (const id of ["%C3%B6ffnungszeiten", "%C3%B6ffnungszeiten?next=/home"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq › Wann wir offen haben", id);
+  for (const id of ["divorce-papers", "divorce-papers?from=mail", "divorce-papers?next=/home", "divorce-papers;v=a/b", "divorce-papers/", "diagn%C3%B3stico?q=caf%E9", "my-debts", "dear-anna", "diagnóstico", "diagn%C3%B3stico", "ill?-since-may"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
 });
 
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {

@@ -226,7 +226,7 @@ const placeOf = (loc) => (/^(file|content|data|blob):$/.test(loc?.protocol) ? "/
 
 const plain = (s) => { s = s.replace(/%(?:25)*3([bdf])/gi, (_, c) => ({ b: ";", d: "=", f: "?" })[c.toLowerCase()]); try { return decodeURIComponent(s); } catch { return s; } };
 /** An address without its values: what follows ";" or "?", and anything with "=" (the id of a visit, a search, a sign-in that came back with its token). */
-const nameIn = (s) => { s = plain(s).split(/[;?]/)[0]; return s.includes("=") ? "" : s; };
+const nameIn = (s) => { s = plain(s.split(/[;?]|%(?:25)*3[bf]/i)[0]); return s.includes("=") ? "" : s; };
 
 /** "/docs/getting-started#refunds" -> "Docs › Getting started › Refunds"; "/" -> "Home"; a trailing file name is dropped. */
 export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
@@ -235,7 +235,7 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   if (segs.length > 1 && /\.\w{1,5}$/.test(segs[segs.length - 1])) segs.pop();
   const h = hash.replace(/^#\/?/, "");
   if (h) {
-    const target = !h.includes("/") && [h, plain(h), nameIn(h)].map((id) => id && root?.getElementById?.(id)).find(Boolean);   // "é" is %C3%A9 in an address
+    const target = [h, plain(h), nameIn(h), nameIn(h).replace(/\/+$/, "")].map((id) => id && root?.getElementById?.(id)).find(Boolean);   // "é" is %C3%A9 in an address
     const head = target && (target.matches?.(SEL.heading) ? target : target.querySelector?.(SEL.heading));
     const hidden = [target, head].some((e) => e && (isIgnored(e) || inEditor(e)));   // an id is often made from the heading
     if (!hidden) segs = segs.concat(says(head) ? [says(head)] : nameIn(h).split("/").filter(Boolean).map(pretty));
