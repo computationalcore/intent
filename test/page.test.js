@@ -371,6 +371,14 @@ test("route: what stands in the address as a value is not a place, before the # 
   assert.equal(actionTarget(link, d).label, "Search");
 });
 
+test("route: a link to a heading nobody may read does not tell it through its id", () => {
+  const d = doc(h("main", {},
+    h("div", { "data-signal-ignore": "" }, h("h2", { id: "divorce-papers" }, text("Divorce papers"))),
+    h("section", { id: "my-debts" }, h("h2", { "data-signal-ignore": "" }, text("My debts"))),
+    h("div", { contenteditable: "true" }, h("h2", { id: "dear-anna" }, text("Dear Anna")))));
+  for (const id of ["divorce-papers", "my-debts", "dear-anna"]) assert.equal(routeLabel("/faq", "#" + id, d), "Faq", id);
+});
+
 test("createPage: sections are watched through one IntersectionObserver and released on stop", () => {
   const { win, doc, ioInstances } = fakeWindowDoc();
   const page = createPage(win, doc);

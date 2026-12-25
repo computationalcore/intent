@@ -41,6 +41,7 @@
   left half filled is then "started a form and left it unfinished", without the name.
 - **a value in the address is never read, also after the `#`.** `#/search?q=knee-pain` was "opened Search?q=knee pain", and
   a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home".
+- a link to a heading in an ignored part or in an editor no longer tells it through its `id` (`#divorce-papers`).
 
 ## 0.4.1 (2026-12-24)
 

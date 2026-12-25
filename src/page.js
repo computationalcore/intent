@@ -234,7 +234,8 @@ export function routeLabel(pathname = "/", hash = "", root = ROOT()) {
   if (h) {
     const target = !h.includes("/") && root?.getElementById?.(h);
     const head = target && (target.matches?.(SEL.heading) ? target : target.querySelector?.(SEL.heading));
-    segs = segs.concat(says(head) ? [says(head)] : h.split("/").filter(Boolean).map(pretty));
+    const hidden = [target, head].some((e) => e && (isIgnored(e) || inEditor(e)));   // an id is often made from the heading
+    if (!hidden) segs = segs.concat(says(head) ? [says(head)] : h.split("/").filter(Boolean).map(pretty));
   }
   return segs.filter(Boolean).join(" › ") || "Home";
 }
