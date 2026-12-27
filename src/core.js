@@ -347,7 +347,7 @@ export function createCore(options = {}) {
     const fixed = tail.length + (answerText ? 1 + answerText.length : 0);
     // candidates, most telling first; a section re-read earns its place only when a shape rests on it
     // the packet's order is chronological; its index is the clock here (public points carry no time)
-    const telling = (p, idx) => [0, weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];
+    const telling = (p, idx) => [0, p.kind === "stated" ? 99 : weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];   // their own words come first, whatever a shape rests on
     const pointItems = pts.map((p, idx) => ({ p, text: clause(p), w: telling(p, idx) })).filter((i) => i.w[0] >= 0 && !sectionReread(i.p, pts));   // a re-read is told by its shape, never as a bare point
     const shapeItems = pats.map((x) => ({ x, text: x.text, w: x.support.length })).sort((a, b) => b.w - a.w);
     const used = new Set();

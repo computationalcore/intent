@@ -481,3 +481,20 @@ test("prompt: with little room the later of two equal points stays, and a change
   two.record("changed", { label: "City", context: "To", detail: "set City to " + "Llanfair".repeat(6) });
   assert.ok(two.prompt().includes("set City to Rome"), two.prompt());
 });
+
+test("prompt: with little room what the person said stays, whatever else was done", () => {
+  for (let budgetChars = 176; budgetChars < 420; budgetChars++) {
+    const { core } = setup({ budgetChars });
+    core.record("stated", { label: "A" });
+    core.record("navigated", { label: "Plan" });
+    core.record("changed", { label: "X", detail: "turned X on" });
+    for (let i = 0; i < 5; i++) { core.record("navigated", { label: "Billing" }); core.record("revisited", { label: "Plan" }); }
+    assert.ok(core.prompt().includes("said “A”"), budgetChars + ": " + core.prompt());
+  }
+  const { core } = setup({ budgetChars: 220 });
+  core.record("stated", { label: "I want a cheaper plan" });
+  core.record("revisited", { label: "Billing" });
+  core.record("revisited", { label: "Billing" });
+  core.record("selected", { label: "per seat", context: "Billing" });
+  assert.ok(core.prompt().includes("said “I want a cheaper plan”"), core.prompt());
+});
