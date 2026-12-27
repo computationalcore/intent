@@ -226,7 +226,7 @@ export function createCore(options = {}) {
     while (pts.length > o.maxPoints) {                       // full: drop the least telling point
       let worst = 0;
       for (let i = 1; i < pts.length; i++) if (lower(pts[i], pts[worst])) worst = i;
-      pts.splice(worst, 1);
+      pts.splice(pts.findIndex((q, i) => i === worst || sameThing(q, pts[worst])), 1);      // never the state that holds now while an older one stays
     }
     emit("point", pub(p));
     return pub(p);

@@ -6,6 +6,7 @@
   On, then off, could be told as "turned Auto-renew on". With enough room nothing changes.
 - **what the person said (`stated`) stays in `prompt()` before anything they did.** A change that a pattern rests on could
   take its place.
+- **a full packet keeps the last state of a switch.** On, off, on, then off again could leave only "turned Auto-renew on".
 
 ## 0.5.2 (2026-12-30)
 

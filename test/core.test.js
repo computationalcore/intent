@@ -498,3 +498,12 @@ test("prompt: with little room what the person said stays, whatever else was don
   core.record("selected", { label: "per seat", context: "Billing" });
   assert.ok(core.prompt().includes("said “I want a cheaper plan”"), core.prompt());
 });
+
+test("packet: a full one keeps the last state of a switch, not an older one", () => {
+  const flip = (core, on) => core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew " + (on ? "on" : "off") });
+  const { core } = setup({ maxPoints: 2 });
+  flip(core, true); flip(core, false); flip(core, true);
+  core.record("selected", { label: "per month" });
+  flip(core, false);
+  assert.deepEqual(core.packet().points.map((p) => p.detail || p.label), ["per month", "turned Auto-renew off"]);
+});
