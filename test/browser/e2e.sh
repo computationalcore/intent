@@ -201,6 +201,14 @@ A "$(TRUE "$(ev <<< '(() => document.querySelector("#todo input").checked && doc
 for id in note card; do ev <<< "__part('$id')" >/dev/null; done
 A "$(TRUE "$(ev <<< '(() => window.__picked.filter((s) => /zebra/.test(s)).length === 6 && !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from inside a web component, also when all of it is selected ($(ev <<< 'JSON.stringify(window.__picked)' | tail -1))"
 
+# 13e. data-signal-value: a value the product says is no secret is read once it is committed; a password under the same mark is not
+ab scrollintoview "#find" >/dev/null; ab click "#find" >/dev/null; ab keyboard type "knee braces" >/dev/null; ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => !/knee/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "data-signal-value: while it is typed, nothing"
+ab press Enter >/dev/null; ab click "#pw2" >/dev/null; ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="changed" && x[1]==="Search").length === 1 && /set Search to knee braces/.test(ip.narrative()))()' | tail -1)")" "data-signal-value: 'set Search to knee braces' once it is committed, once"
+ab keyboard type "zebra 4711" >/dev/null; ab press Enter >/dev/null; ab click "#find" >/dev/null; ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => !/4711/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])) && !window.__log.some((x) => x[1]==="Pin"))()' | tail -1)")" "data-signal-value: a password under the same mark gives nothing"
+
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'
 (() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()

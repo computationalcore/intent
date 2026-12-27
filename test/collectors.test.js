@@ -136,6 +136,30 @@ test("text fields: filled-in is recorded on commit, as the field's name only, ne
   assert.ok(!JSON.stringify(core.packet()).includes("hunter"));
 });
 
+test("data-signal-value: a text field's value is read on commit ('set Search to knee braces'), once, never on each key", () => {
+  const { page, core } = setup();
+  const q = el(), note = el(), editor = el();
+  page.controls.set(q, ctl(q, { type: "text", label: "Search", len: 11, filled: true, value: "knee braces" }));
+  page.input(q);
+  page.advance(1000);                                       // a slider's settle time passes: nothing, words are not picked
+  assert.deepEqual(points(core).slice(1), []);
+  page.change(q);                                           // Enter, or the field left
+  page.fire("focusout", { target: q });                     // the browser says both: once
+  assert.deepEqual(points(core).slice(1), [["changed", "Search", null, "set Search to knee braces"]]);
+  page.controls.set(note, ctl(note, { type: "text", label: "Note", len: 4, filled: true }));
+  page.change(note);                                        // no mark: the name only, as before
+  assert.deepEqual(points(core).slice(-1), [["filled", "Note", null, null]]);
+  page.controls.set(editor, ctl(editor, { type: "text", label: "City", len: 6, filled: true, value: "Lisbon" }));
+  page.fire("focusout", { target: editor });                // an editor fires no change: its value is read when it is left
+  assert.deepEqual(points(core).slice(-1), [["changed", "City", null, "set City to Lisbon"]]);
+  page.controls.set(q, ctl(q, { type: "text", label: "Search", len: 0, filled: false, value: "" }));
+  page.change(q);                                           // committed empty: nothing
+  page.controls.set(editor, ctl(editor, { type: "text", label: "City", len: 7, filled: true, value: "Lisbon2" }));
+  page.ignored.add(editor);                                  // the mark never overrides an ignored field
+  page.fire("focusout", { target: editor });
+  assert.equal(points(core).length, 4);
+});
+
 test("selection: the span and its section, debounced; nothing for ignored or empty selections", () => {
   const { page, core } = setup();
   const inFaq = el(), inSecret = el();

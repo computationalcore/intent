@@ -132,14 +132,16 @@ function groupOf(el) {
   return inText(el) ? null : attr(el, "name") || null;
 }
 
-/** Describe a control by type, name and (for choices) the chosen option. Text fields report length only. */
+/** Describe a control by type, name and (for choices) the chosen option. Text fields report length only; their value
+ *  too under data-signal-value (the product says it is a choice, not a secret): read when the field is committed, never
+ *  on each key. A password or payment field, or one that is ignored, gives no value whatever marks it. */
 export function controlOf(el, root = ROOT()) {
   const c = el?.closest?.(SEL.control);
   if (!c) return null;
   const tag = c.tagName || "";
   const role = attr(c, "role");
   let type = null;
-  const open = !!c.closest("[data-signal-value]");               // the product says that a typed value here is no secret
+  const open = !isIgnored(c) && !!around(c, "[data-signal-value]");       // the product says that this value is no secret
   const typedInto = tag === "INPUT" ? !open : tag === "TEXTAREA" || inEditor(c);   // a combobox somebody writes in: typed or picked, nobody can tell
   if (tag === "SELECT" || role === "listbox" || (role === "combobox" && !typedInto)) type = "select";
   else if (tag === "TEXTAREA" || role === "textbox" || role === "searchbox" || role === "combobox") type = "text";
@@ -162,6 +164,7 @@ export function controlOf(el, root = ROOT()) {
     out.len = tag === "INPUT" || tag === "TEXTAREA" ? String(c.value ?? "").length : role === "spinbutton" ? (attr(c, "aria-valuetext") || attr(c, "aria-valuenow")).length : norm(c.textContent).length;
     out.filled = out.len > 0;
     if (typed) out.draft = false;                                // one key can empty a date: that is no text written and thrown away
+    else if (open) out.value = tag === "INPUT" || tag === "TEXTAREA" ? String(c.value ?? "") : norm(saidText(c));   // words the product says are no secret: read on commit
   }
   return out;
 }

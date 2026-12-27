@@ -1,4 +1,4 @@
-# @jbvsmo/intent — API (v0.5.0)
+# @jbvsmo/intent — API (v0.5.1)
 
 Zero-dependency browser ESM. One instance per tab. Everything stays in memory for the
 life of the tab; `clear()` and `destroy()` are public.
@@ -51,8 +51,8 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `reread` | read Refunds again | a section left and read again (weak: weight 1, told in the story only through its shape) |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
-| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
-| `filled` | filled in Question | a text, number, date or time field was committed non-empty (the field's name, never its content) |
+| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time, and the committed value of a text field, only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
+| `filled` | filled in Question | a text, number, date or time field was committed non-empty (the field's name, never its content; under `data-signal-value` its value is told instead, as `changed`) |
 | `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars; skipped for select-all, in an editor, and across an ignored part) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
 | `edited` | started and erased a draft in Question · started the Contact form and left it unfinished | edit friction, content-free |
@@ -128,9 +128,14 @@ never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
 That holds for text areas, `contenteditable` blocks and ARIA text fields too, also when they are read only: their text
 is never a name or a selection. Inside one, only a `data-signal` names a thing: an `aria-label`, an `alt` or a `title`
 there may have been pasted. That goes for your own buttons there too: "Delete row" in a block editor needs a
-`data-signal`. An ignored `<label>` gives no name; the field goes by its placeholder or `name`. A number,
-date or time field gives its value only under `data-signal-value` (on the field or around it):
-`<label data-signal-value>Seats <input type="number"></label>`.
+`data-signal`. An ignored `<label>` gives no name; the field goes by its placeholder or `name`.
+
+**`data-signal-value`** on a field or anywhere around it says its value is a choice, not a secret, and any field gives it
+then: `set Seats to 3`, `set Birthday to 1961-07-09`, `set Search to knee braces`. A field that holds words (a text,
+search, email or URL field, a text area, an ARIA text field) is read when it is committed (Enter, or left), never on each
+key; without the mark it is `filled in Search`, as before. A password, a payment or an ignored field gives no value,
+whatever marks it. Like `data-signal-ignore`, the mark holds through a web component.
+`<label data-signal-value>Seats <input type="number"></label>`
 
 Of a web component only the component itself is seen (its name, a click on it), never what is typed in it. Put
 `data-signal-ignore` on the component or outside it: a mark inside one, around a `<slot>`, does not hold for what the

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 (2026-12-26)
+
+One change, on his word ("any non-password field can opt in"): **any field can give its value under `data-signal-value`**,
+not only a number, a date or a pick. A text, search, email or URL field, a text area, an ARIA text field: "set Search to
+knee braces", read when the field is committed (Enter, or left), never on each key; without the mark it is "filled in
+Search", as before. A password, a payment or an ignored field gives no value whatever marks it (`controlOf` checks
+`isIgnored` first), and the mark now reaches through a web component, as `data-signal-ignore` does. Unit 128, smoke 42,
+demo 58.
+
 ## 0.5.0 (2026-12-26)
 
 A release with a breaking edge: what a person writes, and what the product marks private, stay out of the story in

@@ -21,7 +21,8 @@
  *                        <a href>, recorded only if no route change follows it
  *   control(el)          { el, type, label, value, context, group?, len?, filled?, draft? } | null
  *                        type: text | select | radio | checkbox | value | file; draft: false = a number, a date
- *                        or a time, which one key can empty
+ *                        or a time, which one key can empty; a text field carries a value only under
+ *                        data-signal-value (read on commit)
  *   formOf(el)           the <form> around el (or el itself), or null
  *   formLabel(form)
  *   route()              label of the current view
@@ -104,13 +105,22 @@ export function createCollectors(core, page, options = {}) {
     const form = page.formOf(el);
     if (form) dirty.set(form, page.formLabel(form) || "");
   }
+  /** A field that holds words, committed: its name, never its content, unless the product marks its value as no secret. */
+  function commit(c) {
+    if (!c.filled) return;
+    if (c.value == null) { core.record("filled", { label: c.label, context: c.context }); return; }
+    const detail = ph("setTo", c);
+    if (lastValue.get(c.el) === detail) return;              // change and focusout both say it was left: once
+    lastValue.set(c.el, detail);
+    core.record("changed", { label: c.label, context: c.context, detail });
+  }
   function handleChange(e) {
     const c = e.target && page.control(e.target);
     if (!c || page.isIgnored(e.target)) return;
     if (o.edits) markDirty(e.target);
     if (c.type === "select" && !c.value) return;   // emptied, or a list that shows no choice: nothing to say
-    if (c.type === "text") {                // committed text: the field, never the content
-      if (e.type === "change" && c.filled) core.record("filled", { label: c.label, context: c.context });
+    if (c.type === "text") {                // committed text: the field, never the content (its value only where the product says so)
+      if (e.type === "change") commit(c);
       return;
     }
     const prev = pending.get(c.el);
@@ -182,6 +192,10 @@ export function createCollectors(core, page, options = {}) {
       core.record("clicked", { label: a.label, context: a.context });
     }));
     offs.push(page.on("change", handleChange), page.on("input", handleChange));
+    offs.push(page.on("focusout", (e) => {   // an editor fires no change: its value, where the product wants it, is read when it is left
+      const el = e.target, c = el && page.control(el);
+      if (c && c.type === "text" && c.value != null && !page.isIgnored(el)) commit(c);
+    }));
     offs.push(page.on("selectionchange", () => {
       if (selTimer) drop(selTimer);
       selTimer = later(() => {

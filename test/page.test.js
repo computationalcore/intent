@@ -593,7 +593,8 @@ test("private text: one secret in every place a page can hold it, and nothing th
       h("div", { role: "radiogroup", "aria-label": X }, h("button", { role: "radio", "data-signal": "One" })), h("section", { "aria-label": X }, h("p", {}, t()))),
     h("input", { id: "out", type: "text" }), h("label", { for: "far", "data-signal-ignore": "" }, t()), h("div", { "data-signal-ignore": "" }, h("label", { for: "far" }, t())), h("input", { id: "far", type: "checkbox" }),
     h("button", {}, h("span", { "data-signal-ignore": "" }, h("img", { alt: X }))), h("div", { role: "textbox", contenteditable: "false" }, t(), h("a", { href: "#y" }, t())),
-    h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }, t()), h("div", { role: "searchbox" }, t()));
+    h("div", { role: "spinbutton", "aria-valuenow": X, "aria-valuetext": X }, t()), h("div", { role: "searchbox" }, t()),
+    h("div", { "data-signal-value": "" }, h("input", { type: "password", value: X }), h("input", { type: "text", value: X, autocomplete: "cc-number" }), h("div", { "data-signal-ignore": "" }, h("input", { type: "text", value: X }))));
   for (const s of root.querySelectorAll("select")) s.selectedOptions = s.querySelectorAll("option");
   const d = doc(root), all = root.querySelectorAll("[id]").concat(["main", "section", "div", "span", "p", "h1", "h2", "h3", "a", "button", "label", "legend", "fieldset", "input", "textarea", "select", "img"].flatMap((s) => root.querySelectorAll(s)));
   assert.ok(all.length > 40);
@@ -612,6 +613,31 @@ test("combobox: one that is typed into is a text field; its value only where the
   assert.deepEqual(c(h("div", { role: "combobox", contenteditable: "true", "aria-label": "City" }, text("Lisbon"))), ["text", null, 6, true]);
   assert.deepEqual(c(h("input", { role: "combobox", "aria-label": "City", "data-signal-value": "", value: "Lisbon" })), ["select", "Lisbon", null, null]);
   assert.deepEqual(c(h("div", { role: "combobox", "aria-label": "City" }, text("Lisbon"))), ["select", "Lisbon", null, null]);
+});
+
+test("data-signal-value: any field gives its value, but never a password, a payment or an ignored one", () => {
+  const v = (e) => { const { type, value, len, filled } = controlOf(e) || {}; return [type, value ?? null, len ?? null, filled ?? null]; };
+  const X = "knee braces", area = h("textarea", {});
+  area.value = X;
+  assert.deepEqual(v(h("input", { type: "text", value: X })), ["text", null, 11, true]);                 // no mark: the name only
+  assert.deepEqual(v(h("input", { type: "text", value: X, "data-signal-value": "" })), ["text", X, 11, true]);
+  assert.deepEqual(v(h("input", { type: "search", value: X, "data-signal-value": "" })), ["text", X, 11, true]);
+  assert.deepEqual(v(h("label", { "data-signal-value": "" }, h("input", { type: "email", value: X })).querySelector("input")), ["text", X, 11, true]);   // around it
+  assert.deepEqual(v(h("label", { "data-signal-value": "" }, area).querySelector("textarea")), ["text", X, 11, true]);
+  assert.deepEqual(v(h("div", { role: "textbox", contenteditable: "true", "data-signal-value": "" }, h("b", {}, text(X)))), ["text", X, 11, true]);
+  assert.deepEqual(v(h("input", { type: "number", value: "3", "data-signal-value": "" })), ["value", "3", null, null]);   // a number as before
+  assert.deepEqual(v(h("input", { type: "number", value: "3" })), ["text", null, 1, true]);
+  for (const field of [
+    h("label", { "data-signal-value": "" }, h("input", { type: "password", value: X })),
+    h("label", { "data-signal-value": "" }, h("input", { type: "text", value: X, autocomplete: "cc-number" })),
+    h("label", { "data-signal-value": "" }, h("input", { type: "text", value: X, name: "card_cvv" })),
+    h("div", { "data-signal-value": "", "data-signal-ignore": "" }, h("input", { type: "text", value: X })),
+    h("div", { "data-signal-value": "" }, h("div", { "data-signal-ignore": "" }, h("textarea", {}, text(X)))),
+  ]) {
+    const { el, ...c } = controlOf(field.querySelector("input, textarea")) || {};
+    assert.ok(c.type && c.value == null, JSON.stringify(field.attrs));
+    assert.ok(!JSON.stringify(c).includes(X), JSON.stringify(field.attrs));
+  }
 });
 
 test("private text: a web component is no way around an ignored part or an editor that stands outside it", () => {
