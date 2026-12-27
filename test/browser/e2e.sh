@@ -75,6 +75,7 @@ ev <<'JS' >/dev/null
 JS
 ab wait 450 >/dev/null
 A "$(has "x[0]==='changed' && x[3]==='set Volume to 60'")" "range: set Volume to 60"
+A "$(TRUE "$(ev <<< '(() => ip.features().changes === 4)()' | tail -1)")" "choices: each is told once, its input and its change event together"
 
 # 4. route change through history.pushState + reading a section; the link itself is not a second point
 ab click "#faqLink" >/dev/null; ab wait 2600 >/dev/null

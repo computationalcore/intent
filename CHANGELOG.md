@@ -4,6 +4,16 @@
 
 - **a draft deleted letter by letter is an erased draft**, as one deleted at once was. One the page takes away itself,
   as after sending, is none.
+- **going back to an earlier radio is told.** Pro, Team, then Pro again was told as Pro, then Team: each radio
+  remembered that it had been told once. The story ends on Pro now. One taken back with `retract()` can be made again too.
+- **a choice made with a mouse or a finger is no longer held back.** A radio, a list, a checkbox, a switch or a file waited a
+  third of a second, so Pro chosen on Plan was told as a change on Billing when Billing was opened within that time. It is told
+  at once now, on the view where it was made. What is private has to be marked before it is used: such a choice is told by the
+  time a page hides its field.
+- **a list or radios gone through with the keyboard are one choice, the last,** however long an arrow key is held. That, a
+  slider, a color, a number and a date still wait (`settleMs`), and the wait ends when they go on: Tab, Enter, Escape, a pointer, a
+  sent form, a view. The same control with the same value twice in a row is still one choice.
+- a `page` of your own in place of the built-in one now has to pass on `keyup` too.
 
 ## 0.6.0 (2027-01-01)
 

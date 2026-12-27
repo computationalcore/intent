@@ -8,7 +8,7 @@
  * page interface
  *   on(type, fn)         type: click | change | input | keydown | focusout | submit |
  *                        selectionchange | pointermove | pointerdown | pointerleave |
- *                        wheel | scroll (the last two only for the counters)
+ *                        keyup | wheel | scroll (the last two only for the counters)
  *                        fn gets { type, target, key, ctrl, meta, pointerType, hover }
  *   onRoute(fn)          the address or in-page view changed
  *   every(ms, fn)        periodic tick; returns a stop function
@@ -63,7 +63,7 @@ export function createCollectors(core, page, options = {}) {
   const ph = core.phrase;
   const timers = new Set();                 // what still waits to be recorded: dropped by stop()
   const later = (fn, ms) => { const h = page.soon(() => { timers.delete(h); fn(); }, ms); timers.add(h); return h; };
-  const drop = (h) => { timers.delete(h); page.cancel(h); };
+  const drop = (h) => { if (timers.delete(h)) page.cancel(h); };      // only what still waits
 
   /* ---- platform: only what the device has shown, never inferred from a stream it lacks ---- */
   const seen = { hover: false, touch: false };
@@ -79,6 +79,7 @@ export function createCollectors(core, page, options = {}) {
   let current = null;
   let routeSeq = 0;
   function visit(label, context) {
+    settle();
     if (!label || label === current) return;
     const again = visited.has(label);
     visited.add(label);
@@ -88,6 +89,7 @@ export function createCollectors(core, page, options = {}) {
   }
   function onRoute() {
     routeSeq++;
+    settle();
     if (o.edits) abandon();                 // a form left behind by a page change is finished
     const label = page.route();
     core.setRoute(label);
@@ -97,8 +99,12 @@ export function createCollectors(core, page, options = {}) {
 
   /* ---- controls: clicks, choices, text selections ---- */
   let selTimer = null;
-  const pending = new Map();
-  const lastValue = new WeakMap();
+  const pending = new Map();                // field, or "radio" for all of them -> its control: what still moves
+  let settling = null, down = false;        // the wait for it to rest; a key is held down
+  /** It came to rest, or they go on to something else: told first, where it was done. */
+  function settle() { for (const [slot, c] of pending) { pending.delete(slot); tell(c); } }
+  function wait() { drop(settling); if (!down) settling = later(settle, o.settleMs); }
+  const said = new WeakMap();               // field of words -> what was last told of it
   const dirty = new Map();                  // form -> label, edited but not submitted
 
   function markDirty(el) {
@@ -106,37 +112,37 @@ export function createCollectors(core, page, options = {}) {
     if (form) dirty.set(form, page.formLabel(form) || "");
   }
   /** A field that holds words, committed: its name, never its content, unless the product marks its value as no secret. */
-  function commit(c) {
+  function commit(c, left) {
     if (!c.filled) return;
     if (c.value == null) { core.record("filled", { label: c.label, context: c.context }); return; }
     const detail = ph("setTo", c);
-    if (lastValue.get(c.el) === detail) return;              // change and focusout both say it was left: once
-    lastValue.set(c.el, detail);
+    if (left && said.get(c.el) === detail) return;         // change and focusout both say it was left: once
+    said.set(c.el, detail);
     core.record("changed", { label: c.label, context: c.context, detail });
+  }
+  let last = null;                          // the choice told last
+  /** A choice. The same one again says nothing new (one click is an input and a change), unless it was taken back. */
+  function tell(c) {
+    if (page.isIgnored(c.el)) return;                        // the page may have made it private while it waited
+    const detail = c.type === "radio" ? (c.group ? ph("chose", { value: c.value, label: c.group }) : ph("picked", { label: c.value }))
+      : ph(c.type === "select" ? "chose" : c.type === "checkbox" ? (c.value ? "turnedOn" : "turnedOff") : c.type === "file" ? "attached" : "setTo", c);
+    if (last?.el === c.el && last.detail === detail) return;
+    last = { el: c.el, detail };
+    if (o.edits) markDirty(c.el);
+    core.record("changed", { label: c.type === "radio" && c.group ? c.group : c.label, detail });   // a radio is named by its group, like a select: another option is the same thing changed again
   }
   function handleChange(e) {
     const c = e.target && page.control(e.target);
     if (!c || page.isIgnored(e.target)) return;
-    if (o.edits) markDirty(e.target);
-    if (c.type === "select" && !c.value) return;   // emptied, or a list that shows no choice: nothing to say
     if (c.type === "text") {                // committed text: the field, never the content (its value only where the product says so)
+      if (o.edits) markDirty(e.target);
       if (e.type === "change") commit(c);
-      return;
-    }
-    const prev = pending.get(c.el);
-    if (prev) drop(prev);
-    pending.set(c.el, later(() => {
-      pending.delete(c.el);
-      if (page.isIgnored(c.el)) return;                      // the page made it private while it waited
-      const detail = c.type === "select" ? ph("chose", c)
-        : c.type === "radio" ? (c.group ? ph("chose", { value: c.value, label: c.group }) : ph("picked", { label: c.value }))
-        : c.type === "checkbox" ? ph(c.value ? "turnedOn" : "turnedOff", c)
-        : c.type === "file" ? ph("attached", c)
-        : ph("setTo", c);
-      if (lastValue.get(c.el) === detail) return;
-      lastValue.set(c.el, detail);
-      core.record("changed", { label: c.type === "radio" && c.group ? c.group : c.label, detail });   // a radio is named by its group, like a select: another option is the same thing changed again
-    }, o.settleMs));
+    } else if (c.type === "select" && !c.value) { pending.delete(c.el); last = null; }      // emptied, or a list that shows no choice: nothing to say
+    else if (c.type === "value" || (down && /^(select|radio)$/.test(c.type))) {      // a slider, a color, or a list gone through with the keys: told where it comes to rest
+      pending.delete(c.el);                 // what moved last is told last
+      pending.set(c.type === "radio" ? "radio" : c.el, c);
+      wait();
+    } else tell(c);                         // made at once, told at once: where it was made, before what comes next
   }
 
   /* ---- reading: sections seen, and seen again ---- */
@@ -174,6 +180,7 @@ export function createCollectors(core, page, options = {}) {
   let rest = null, lastMove = -Infinity, clicked = null;
   const looked = new Set();
 
+  offs.push(core.on("retract", () => { last = null; }));
   offs.push(page.onRoute(onRoute));                                // routes also drive rescan() and abandon()
   if (o.navigation) offs.push(page.on("pointerdown", notePointer));
   if (o.controls) {
@@ -185,6 +192,7 @@ export function createCollectors(core, page, options = {}) {
       clicked = { key: a.label + "\u0000" + (a.context || ""), at: now() };   // a pointer resting on what it just clicked is not weighing it
       if (a.nav) return o.navigation ? visit(a.label, a.context) : undefined;
       if (a.control) return;                // its change event reports the value
+      settle();                             // a click without a pointer, as assistive tools make it
       if (a.link) {                         // "opened Faq" beats "clicked FAQ" when the page actually changed
         const seq = routeSeq;
         later(() => { if (seq === routeSeq) core.record("clicked", { label: a.label, context: a.context }); }, o.linkMs);
@@ -195,18 +203,22 @@ export function createCollectors(core, page, options = {}) {
     offs.push(page.on("change", handleChange), page.on("input", handleChange));
     offs.push(page.on("focusout", (e) => {   // an editor fires no change: its value, where the product wants it, is read when it is left
       const el = e.target, c = el && page.control(el);
-      if (c && c.type === "text" && c.value != null && !page.isIgnored(el)) commit(c);
+      if (c && c.type === "text" && c.value != null && !page.isIgnored(el)) commit(c, true);
     }));
     offs.push(page.on("selectionchange", () => {
-      if (selTimer) drop(selTimer);
+      drop(selTimer);
       selTimer = later(() => {
-        selTimer = null;
         const s = page.selection();
         if (!s || page.isIgnored(s.container)) return;
         core.record("selected", { label: s.text, context: s.context || page.sectionLabel(s.container) });
       }, o.selectionMs);
     }));
-    offs.push(page.on("keydown", (e) => { if (e.key === "Escape") core.escape(); }));   // Esc is a rejection
+    offs.push(page.on("pointerdown", () => { down = false; settle(); }), page.on("keyup", () => { down = false; wait(); }));
+    offs.push(page.on("keydown", (e) => {
+      down = true;
+      if (/^(Tab|Enter|Escape)$/.test(e.key)) settle();     // they are done with it
+      if (e.key === "Escape") core.escape();                            // Esc is a rejection
+    }));
   }
   if (o.edits) {
     offs.push(page.on("keydown", (e) => {
@@ -242,6 +254,7 @@ export function createCollectors(core, page, options = {}) {
     }));
     offs.push(page.on("submit", (e) => {
       const form = e.target && page.formOf(e.target);
+      settle();                             // what still moved was sent too
       if (form) dirty.delete(form);
     }));
     offs.push(page.on("focusout", (e) => {
