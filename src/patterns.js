@@ -14,6 +14,7 @@
  * Words (overridable through `phrases` like every wording):
  *   reconsidering      went back to {label}{ times}
  *   reconsideringActed went back to {label} after changing something there
+ *   reconsideringDid   went back to {label} after doing something there
  *   loop               were going in circles between {list}
  *   deadEnd            opened {label} but left right away
  *   rereading          read {label} more than once
@@ -24,8 +25,9 @@
 
 export const PATTERN_KINDS = Object.freeze(["reconsidering", "loop", "dead-end", "rereading", "weighing", "drafts"]);
 
-/** Kinds that change something in the product (as opposed to reading or resting on it). */
+/** Kinds that do something in the product (as opposed to reading or resting on it). Only two of them are known to change something: what a button did, nobody can tell. */
 const ACTED = new Set(["changed", "selected", "filled", "clicked", "edited", "stated"]);
+const changes = (q) => q.kind === "changed" || q.kind === "filled";
 
 export const DEFAULTS = Object.freeze({
   quickMs: 1500,        // a view left sooner than this, without doing anything there, was a wrong turn
@@ -43,8 +45,8 @@ export function createPatterns(options = {}) {
   /** Another occurrence of a point. Views set the current view; everything else is attributed to it. */
   function note(p) {
     const isView = p.kind === "navigated" || p.kind === "revisited";
-    if (isView) curView = p.label;
-    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, at: p.at, view: isView ? p.label : curView, isView });
+    if (isView) curView = byPlace(p);
+    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, at: p.at, view: curView, isView });
     if (log.length > o.maxLog) log.splice(0, log.length - o.maxLog);
   }
   /** Take occurrences back (an undone action, a "not on purpose"): all, or just the latest one. */
@@ -77,13 +79,15 @@ export function createPatterns(options = {}) {
     const and = phrase("and");
     const views = groups((q) => q.isView, byPlace);           // a view is a place: navigated and revisited count together           // a view is a place: navigated and revisited count together
 
-    // going back to a view: twice or more, or once after changing something there
+    // going back to a view: twice or more, or once after doing something there
     for (const occ of views) {
       const first = occ[0], last = occ[occ.length - 1], returns = occ.length - 1;
-      const acted = log.filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.label && q.at >= first.at && q.at <= last.at).slice(-2);   // the visits and the latest things done there: that is what the shape rests on
-      if (returns < 1 || (returns < 3 && !acted.length)) continue;   // without a change there, only a real pace of returning counts
+      const did = log.slice(log.indexOf(first), log.indexOf(last)).filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.view), change = did.filter(changes).pop();
+      const acted = did.slice(-2);   // the visits and the latest things done there: that is what the shape rests on
+      if (change && !acted.includes(change)) acted[0] = change;     // what the words claim is in the evidence
+      if (returns < 1 || (returns < 3 && !acted.length)) continue;   // without anything done there, only a real pace of returning counts
       const text = returns >= 2 ? phrase("reconsidering", { label: first.label, times: times(returns) })
-        : phrase("reconsideringActed", { label: first.label });
+        : phrase(change ? "reconsideringActed" : "reconsideringDid", { label: first.label });
       out.push({ kind: "reconsidering", label: first.label, context: first.context, text, support: [...new Set([...occ, ...acted].sort((a, b) => log.indexOf(a) - log.indexOf(b)).map((q) => q.id))], strength: occ.length + acted.length });
     }
 

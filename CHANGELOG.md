@@ -7,6 +7,11 @@
 - **what the person said (`stated`) stays in `prompt()` before anything they did.** A change that a pattern rests on could
   take its place.
 - **a full packet keeps the last state of a switch.** On, off, on, then off again could leave only "turned Auto-renew on".
+- **"after changing something there" is said only when something was changed**: a choice, or a field filled in. After a
+  click, a selection or an erased draft it is "went back to Plan after doing something there". The new wording is
+  `phrases.reconsideringDid`. Only what was done on that view, and before they came back, counts.
+- the points behind that shape (`support`, `evidence`, and the points marked with it) are the visits and the last two things
+  done there. When neither is a change, and there was one, it takes the place of the first of the two.
 
 ## 0.5.2 (2026-12-30)
 

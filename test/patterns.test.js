@@ -373,3 +373,36 @@ test("weighing: only a choice in the same group is what the weighing led to", ()
   assert.deepEqual(told({ label: "Plan tier", detail: "chose Pro in Plan tier" }), chose, "a select named like the group");
   assert.deepEqual(told({ label: "Pro", detail: "chose Pro in Plan tier" }), chose, "a third one of the same group");
 });
+
+test("reconsidering: 'changing' is said only when something was changed; a click is something done", () => {
+  const story = (...did) => {
+    const { core, at } = setup();
+    core.record("navigated", { label: "Plan" });
+    for (const [kind, fields] of did) at(1000, () => core.record(kind, fields));
+    at(2000, () => core.record("navigated", { label: "Billing" }));
+    at(2000, () => core.record("revisited", { label: "Plan" }));
+    return core.patterns()[0];
+  };
+  const click = (label) => ["clicked", { label }], pro = ["changed", { label: "Pro", detail: "chose Pro in Plan tier" }];
+  const did = "went back to Plan after doing something there", changed = "went back to Plan after changing something there";
+  assert.equal(story(click("Compare")).text, did);
+  assert.equal(story(["selected", { label: "per month" }]).text, did);
+  assert.equal(story(["edited", { label: "Note", detail: "started and erased a draft in Note" }]).text, did);
+  assert.equal(story(pro).text, changed);
+  assert.equal(story(["filled", { label: "Seats" }]).text, changed);
+  const p = story(pro, click("Compare"), click("Print"));
+  assert.equal(p.text, changed);
+  assert.ok(p.support.includes("p2") && p.support.length === 4, "the change it speaks of is in its evidence: " + p.support);
+});
+
+test("reconsidering: only what was done on that view, before they came back to it", () => {
+  const { core } = setup();                                     // the clock doesn't move: the order counts
+  core.record("navigated", { label: "Plan", context: "Work" });
+  core.record("navigated", { label: "Plan", context: "Home" });
+  core.record("changed", { label: "Seats", detail: "set Seats to 3" });
+  core.record("revisited", { label: "Plan", context: "Work" });
+  core.record("clicked", { label: "Help" });
+  assert.deepEqual(core.patterns(), [], "done on the other Plan, or after they were back");
+  core.record("revisited", { label: "Plan", context: "Home" });
+  assert.deepEqual(core.patterns().map((p) => [p.context, p.text]), [["Home", "went back to Plan after changing something there"]]);
+});

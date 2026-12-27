@@ -73,7 +73,7 @@ words, and they never read content or show timing:
 
 | pattern | text | when |
 |---|---|---|
-| `reconsidering` | went back to Plan after changing something there · went back to Plan 3 times | a view returned to once after changing something in it, or three times anyway |
+| `reconsidering` | went back to Plan after changing something there · went back to Plan after doing something there · went back to Plan 3 times | a view returned to once after changing something in it (a choice, a field filled in), or after anything else done there (a click, a selection: whether it changed something, nobody can tell), or three times anyway |
 | `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice, and at least nine visits among them |
 | `dead-end` | opened Security but left right away | a view opened for the first time and left within `quickMs` (1.5 s) without doing anything there |
 | `rereading` | read Refunds more than once | a `reread` on the same stay in its view, or two anyway (coming back to a tab re-reads its section; that alone is not re-reading) |

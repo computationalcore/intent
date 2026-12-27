@@ -84,6 +84,7 @@ export const PHRASES = Object.freeze({
   times: "{n} times",
   reconsidering: "went back to {label}{times}",
   reconsideringActed: "went back to {label} after changing something there",
+  reconsideringDid: "went back to {label} after doing something there",       // a click, a selection: whether that changed anything, nobody can tell
   loop: "were going in circles between {list}",
   deadEnd: "opened {label} but left right away",
   rereading: "read {label} more than once",
