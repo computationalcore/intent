@@ -12,6 +12,9 @@
   `phrases.reconsideringDid`. Only what was done on that view, and before they came back, counts.
 - the points behind that shape (`support`, `evidence`, and the points marked with it) are the visits and the last two things
   done there. When neither is a change, and there was one, it takes the place of the first of the two.
+- **undo never brings back what was already too old.** Taking back the second of two clicks left the first in the story,
+  also when it was older than the window, and at the place of the second. A repeated point that the packet's cap had
+  dropped lost every occurrence at once. It loses the latest now, like any other. A suggestion still on the table follows.
 
 ## 0.5.2 (2026-12-30)
 

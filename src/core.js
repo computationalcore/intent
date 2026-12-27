@@ -441,24 +441,23 @@ export function createCore(options = {}) {
   const accept = (ref) => resolve(ref, "accepted");
 
   /** A suggestion still on the table loses what was taken back; one already answered keeps the trail it was answered on. */
-  function dropFromLive(out, remains = false) {
+  function dropFromLive(out, inOrder) {
     for (const [id, used] of snapshots) {
       const s = suggestions.get(id);
       if (!s || s.outcome) continue;
       const i = used.findIndex((q) => q.id === out.id);
       if (i < 0) continue;
-      if (remains) used[i] = { ...out };
-      else { used.splice(i, 1); s.basedOn = s.basedOn.filter((k) => k !== out.id); }
+      if (inOrder) used.sort(inOrder); else used.splice(i, 1);
+      s.basedOn = used.map((q) => q.id);
     }
   }
 
   /** Take a point back: the user undid it (unpinned a city, unticked a box).
    *  Accepts a point id, or a kind with the same fields it was recorded with.
    *  Without the detail, the latest one that fits.
-   *  A point recorded several times loses one; it is gone when the last one is taken back. */
+   *  A point recorded several times loses the latest; it is gone when none is left in the window. */
   function retract(ref, fields = {}) {
     expire();
-    let p = null;
     if (typeof ref === "object" && ref) ref = ref.id;
     const byId = !Object.keys(fields).length && typeof ref === "string" && /^p\d+$/.test(ref);
     if (!byId) {                                            // by its words: the latest that fits, wherever it is still held
@@ -466,21 +465,15 @@ export function createCore(options = {}) {
       const fits = (q) => q.kind === ref && q.label === label && (q.context || "") === context && (!detail || q.detail === detail);
       ref = (shapes.lastMatching(fits) || pts.filter(fits).pop())?.id;
     }
-    p = pts.find((q) => q.id === ref) || null;
-    if (!p) {                                               // a point the packet's cap evicted but a shape still rests on
-      const o2 = shapes.last(String(ref));
-      if (!o2) return null;
-      shapes.forget(o2.id);
-      const out = { id: o2.id, kind: o2.kind, label: o2.label, ...(o2.context ? { context: o2.context } : {}), ...(o2.detail ? { detail: o2.detail } : {}) };
-      dropFromLive(out);
-      emit("retract", out);
-      return out;
-    }
+    const held = pts.find((q) => q.id === ref), p = held || shapes.last(String(ref));     // or one the packet's cap evicted, still in the story
     if (!p) return null;
-    const out = pub(p), remains = p.count > 1;
-    if (remains) p.count--; else pts.splice(pts.indexOf(p), 1);
-    shapes.forget(p.id, remains);
-    dropFromLive(out, remains);
+    const out = pub(p);
+    shapes.forget(p.id, true);
+    const left = shapes.last(p.id);                         // the time before that, if it is still in the story
+    const ids = shapes.log().map((q) => q.id), inOrder = (a, b) => ids.lastIndexOf(a.id) - ids.lastIndexOf(b.id);
+    if (held) { if (left) { held.at = left.at; held.count = ids.filter((id) => id === p.id).length; } else pts.splice(pts.indexOf(held), 1); }
+    pts.sort(inOrder);                                      // it stands where it was done then
+    dropFromLive(out, left && inOrder);
     emit("retract", out);
     return out;
   }

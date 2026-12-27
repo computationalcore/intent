@@ -507,3 +507,38 @@ test("packet: a full one keeps the last state of a switch, not an older one", ()
   flip(core, false);
   assert.deepEqual(core.packet().points.map((p) => p.detail || p.label), ["per month", "turned Auto-renew off"]);
 });
+
+test("retract: what is left of a repeated point is what is still in the window, in its place", () => {
+  const { core, clock } = setup();
+  const click = (label, after) => { clock.t += after * 1000; return core.record("clicked", { label }); };
+  const a = click("A", 0); click("B", 60); click("A", 50); clock.t += 11_000;
+  core.retract("clicked", { label: "A" });                       // the first A is 121 seconds old
+  assert.deepEqual([labels(core), core.features().clicks], [["B"], 1]);
+  assert.equal(core.retract(a.id), null);
+  click("C", 1); click("B", 1); click("C", 1); core.retract("clicked", { label: "B" });
+  assert.deepEqual(labels(core), ["B", "C"], "B is back where it was first done");
+  click("D", 0); click("E", 0); click("D", 0); core.retract("clicked", { label: "D" });
+  assert.deepEqual(labels(core), ["B", "C", "D", "E"], "also when the clock did not move");
+});
+
+test("retract: a repeated point the cap evicted loses one, too", () => {
+  const { core } = setup({ maxPoints: 2 });
+  const a = core.record("considered", { label: "A" });
+  core.record("considered", { label: "A" });
+  const s = core.propose({ id: "s", label: "S", basedOn: [a.id] });
+  core.record("clicked", { label: "B" }); core.record("clicked", { label: "C" });
+  assert.deepEqual(labels(core), ["B", "C"]);
+  core.retract(a.id);
+  assert.deepEqual([core.features().hoverRests, s.basedOn], [1, [a.id]]);
+  core.retract(a.id);
+  assert.deepEqual([core.features().hoverRests, s.basedOn], [0, []]);
+});
+
+test("retract: a suggestion still on the table tells what is left in the order it was done", () => {
+  const { core } = setup();
+  for (const x of ["on", "off", "on"]) core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew " + x });
+  const s = core.propose({ id: "s", label: "S" });
+  core.retract("changed", { label: "Auto-renew" });
+  assert.equal(core.explain(s), "How this was picked: you turned Auto-renew on and turned Auto-renew off.");
+  assert.deepEqual(s.basedOn, ["p1", "p2"]);
+});
