@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-26)
+
+A release with a breaking edge: what a person writes, and what the product marks private, stay out of the story in
+every place a page can hold them. Found and fixed in [PR #2](https://github.com/jbvsmo/intent/pull/2) by
+@computationalcore (25 commits, the first outside reading of the DOM layer). Three things change for code: a number,
+a date or a time gives its value only under `data-signal-value`; a button inside an editor needs a `data-signal` to
+be named; a `<select>` without a label is not recorded. The rest closes leaks nobody had to opt into.
 
 - **what a person writes in an editor is never read as a name, a section or a selection** (a text area, a `contenteditable`
   block, `role="textbox"` / `"searchbox"` / `"spinbutton"`, read only or not). Before, an editor without a name was named
@@ -48,6 +54,9 @@
 - a link to a heading in an ignored part or in an editor no longer tells it through its `id` (`#divorce-papers`,
   `#diagn%C3%B3stico`, `#/faq#divorce-papers`), once the heading is on the page. A known limit: an `id` that itself
   holds a `#` can still be told, as in `#loan-#2?next=/home`.
+- **Size.** The privacy work costs 1.1 KB minified and gzipped: 13.2 KB (35.2 KB minified), so the README says under
+  14 KB, and `npm test` holds it (PR #3). The source as shipped is 78.3 KB (24.4 KB gzipped). Verified on the release
+  commit: unit 126, smoke 39, demo 58.
 
 ## 0.4.1 (2026-12-24)
 
