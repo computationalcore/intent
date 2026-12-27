@@ -14,7 +14,7 @@
  * public point objects carry no timestamps, durations, counts or sequence info.
  */
 
-import { createPatterns, PATTERN_KINDS } from "./patterns.js";
+import { createPatterns, PATTERN_KINDS, listJoin } from "./patterns.js";
 
 export const VERSION = 1;
 
@@ -118,10 +118,6 @@ const norm = (s) => String(s ?? "").replace(/[\u200b-\u200f\ufeff]/g, "").replac
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 /** Two changes of one thing: only the later one still holds. */
 const sameThing = (a, b) => a.kind === "changed" && b.kind === "changed" && a.label === b.label && (a.context || "") === (b.context || "");
-/** A list in words: "A", "A and B", "A, B and C". */
-const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
-  : items.length === 2 ? items[0] + " " + and + " " + items[1]
-  : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
 
 /**
  * What a model (or any decider) may hand back: { id, label, basedOn?, reading?, ... }.

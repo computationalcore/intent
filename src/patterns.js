@@ -34,6 +34,11 @@ export const DEFAULTS = Object.freeze({
   maxLog: 240,          // occurrences kept (the packet caps points; shapes need the whole recent story)
 });
 
+/** A list in words: "A", "A and B", "A, B and C". */
+export const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
+  : items.length === 2 ? items[0] + " " + and + " " + items[1]
+  : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
+
 export function createPatterns(options = {}) {
   const o = { ...DEFAULTS, ...options };
   const phrase = options.phrase;                       // (name, fields) => string, from the core's wording table
@@ -58,9 +63,6 @@ export function createPatterns(options = {}) {
   function expire(cutoff) { log = log.filter((q) => q.at >= cutoff); }
   function clear() { log = []; curView = null; }
 
-  const list = (items, and) => items.length < 2 ? (items[0] ?? "")
-    : items.length === 2 ? items[0] + " " + and + " " + items[1]
-    : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
   const times = (n) => (n >= 2 ? " " + phrase("times", { n }) : "");
   const groups = (pred, key = (q) => q.kind + "\u0000" + q.label + "\u0000" + (q.context || "")) => {
     const out = new Map();
@@ -94,7 +96,7 @@ export function createPatterns(options = {}) {
     // three or more views, each seen at least twice
     const circling = views.filter((occ) => occ.length >= 2);
     if (circling.length >= 3 && circling.reduce((n, occ) => n + occ.length, 0) >= 9) {   // three views, and real ground covered
-      out.push({ kind: "loop", text: phrase("loop", { list: list(circling.map((occ) => occ[0].label), and) }), support: [...new Set(circling.flat().map((q) => q.id))], strength: circling.reduce((n, occ) => n + occ.length, 0) });
+      out.push({ kind: "loop", text: phrase("loop", { list: listJoin(circling.map((occ) => occ[0].label), and) }), support: [...new Set(circling.flat().map((q) => q.id))], strength: circling.reduce((n, occ) => n + occ.length, 0) });
     }
 
     // a view opened for the first time and left at once, without doing anything there
@@ -126,7 +128,7 @@ export function createPatterns(options = {}) {
       const group = occ[0].context, names = [...new Set(occ.map((q) => q.label))];
       const among = (r) => names.includes(r.label) || r.label === group || r.detail === phrase("chose", { value: r.label, label: group });   // one of them, or another of the same group: never an unrelated switch
       const after = log.filter((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at), chosen = after.find(among);
-      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
+      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: listJoin(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
     }
 
     // drafts erased in the same field, more than once
