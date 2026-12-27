@@ -14,6 +14,8 @@
   slider, a color, a number and a date still wait (`settleMs`), and the wait ends when they go on: Tab, Enter, Escape, a pointer, a
   sent form, a view. The same control with the same value twice in a row is still one choice.
 - a `page` of your own in place of the built-in one now has to pass on `keyup` too.
+- **`clear()` starts a story of its own.** A choice made just before it could still be told after it, and views, sections
+  and fields from before counted as seen: the first visit to Billing was "went back to Billing".
 
 ## 0.6.0 (2027-01-01)
 

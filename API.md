@@ -38,7 +38,7 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `addCue(name)` / `clearCue(name)` | | your own timing signals |
 | `stats()` | `{ pointer, click, scroll, key, delete, total, last }` | raw input counts: diagnostics and demos, opt-in (`counters: true`) |
 | `on(type, fn)` / `off(type, fn)` | | `point`, `cue`, `propose`, `resolve`, `retract`, `clear`, `count` |
-| `clear()` | | forget everything (rejections included) |
+| `clear()` | | forget everything (rejections included): also what still waits to be recorded, and which views, sections and fields were seen before. The view they are on opens the new story |
 | `start()` / `stop()` / `destroy` | | lifecycle; `destroy` also restores `history` |
 | `visit(label, context?)` | the instance | the view that is open when the page loads (a tab selected by default), or one your own code switched to: a later click on it counts as going back (`revisited`, `backtrack` cue) |
 

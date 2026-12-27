@@ -719,3 +719,53 @@ test("choices: a slider that is left at once is told where it was moved", () => 
   page.input(volume); page.advance(100); page.go("Billing");
   assert.deepEqual(points(core).slice(1).map((p) => p[3] || p[1]), ["set Volume to 60", "Billing"]);
 });
+
+test("clear: a new story holds nothing from before, and what was seen before counts as new", () => {
+  const { page, core } = setup({ pointer: true });
+  const pro = el(), link = el(), faq = el(), form = el(), note = el(), search = el(), card = el();
+  page.controls.set(pro, ctl(pro, { type: "select", label: "Plan", value: "Pro" }));
+  page.actions.set(link, { label: "Terms", context: null, nav: null, link: true });
+  page.sectionList = [{ el: faq, label: "FAQ", context: null }];
+  page.controls.set(note, ctl(note, { label: "Note" })); page.forms.set(note, form); page.formLabels.set(form, "Contact");
+  page.controls.set(search, ctl(search, { label: "Search", len: 4, filled: true, value: "knee" }));
+  page.hovers.set(card, { label: "Card", context: null });
+  const told = () => core.packet().points.map((p) => p.detail || p.kind + " " + p.label);
+  const fresh = () => { core.clear(); return told(); };
+  page.go("Billing"); page.go("Plan"); page.show(faq, true); page.advance(2000); page.show(faq, false); page.advance(5000);
+  page.fire("pointermove", { target: card, hover: true }); page.advance(1500);
+  page.input(note); page.active = search; page.change(search);
+  page.change(pro); page.click(link); page.change(pro); page.advance(100);
+  assert.deepEqual(fresh(), ["navigated Plan"]);
+  page.fire("focusout", { target: search }); page.active = null; page.advance(1000);
+  assert.deepEqual(told(), ["navigated Plan"], "neither the choice nor the link that waited, nor a field they only leave now");
+  page.change(pro);
+  assert.deepEqual(told(), ["navigated Plan", "chose Pro in Plan"], "the same choice in the new story is told");
+  page.fire("pointermove", { target: card, hover: true }); page.advance(1500);
+  page.show(faq, true); page.advance(2000);
+  page.go("Billing"); page.go("Plan");
+  assert.deepEqual(told(), ["navigated Plan", "chose Pro in Plan", "considered Card", "read FAQ", "navigated Billing", "revisited Plan"]);
+});
+
+test("clear: everything that waits is let go before the first step of the new story is told", () => {
+  const { page, core, c } = setup();
+  const seats = el(), faq = el(), renew = el(), sec = el();
+  page.controls.set(seats, ctl(seats, { type: "value", label: "Seats", value: "3" }));
+  page.controls.set(renew, ctl(renew, { type: "checkbox", label: "Auto-renew", value: true }));
+  page.actions.set(faq, { label: "FAQ", context: null, nav: null, link: true });
+  page.sectionList = [{ el: sec, label: "Refunds", context: null }];
+  page.go("Plan"); page.show(sec, true); page.advance(1400);
+  page.change(seats); page.click(faq); page.input(renew);
+  const off = core.on("point", () => { off(); c.visit("Billing"); page.advance(1000); });
+  core.clear();
+  page.fire("pointerdown", { target: faq });                  // going on to something else does not bring any of it back
+  assert.deepEqual(points(core).map((p) => p[0] + " " + p[1]), ["navigated Plan", "navigated Billing"]);
+
+  const { page: p2, core: c2 } = setup({ tickMs: 250, readMs: 250 });
+  p2.sectionList = [{ el: sec, label: "Refunds", context: null }];
+  p2.go("Plan"); p2.advance(250); p2.show(sec, true); p2.advance(249);
+  const read = () => points(c2).some((p) => p[0] === "read");
+  c2.clear(); p2.show(sec, true); p2.advance(1);              // the browser says again that it is on screen
+  assert.equal(read(), false, "nobody reads a section in a thousandth of a second");
+  p2.advance(250);
+  assert.equal(read(), true);
+});

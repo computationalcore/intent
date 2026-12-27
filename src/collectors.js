@@ -147,7 +147,7 @@ export function createCollectors(core, page, options = {}) {
 
   /* ---- reading: sections seen, and seen again ---- */
   const sections = new Map();               // el -> state, for what is on the page now
-  const known = new WeakMap();              // el -> state, so a section that comes back is known again
+  let known = new WeakMap();                // el -> state, so a section that comes back is known again
   function scan() {
     const here = page.sections(), els = new Set(here.map((s) => s.el));
     for (const [el, st] of sections) if (!els.has(el)) { st.off(); st.visible = false; st.left = now(); sections.delete(el); }   // it left the page: let it go
@@ -163,7 +163,7 @@ export function createCollectors(core, page, options = {}) {
   }
 
   /* ---- edits: rhythm only (pauses, corrections, erased drafts), never content ---- */
-  const fields = new WeakMap();
+  let fields = new WeakMap();
   function fieldState(el) {
     let s = fields.get(el);
     if (!s) fields.set(el, s = { typed: 0, longest: 0, lastAt: 0, paused: false, dels: [], lastCue: -Infinity });
@@ -180,6 +180,23 @@ export function createCollectors(core, page, options = {}) {
   let rest = null, lastMove = -Infinity, clicked = null;
   const looked = new Set();
 
+  /** What waits is never told, and no section is watched any more. */
+  function letGo() {
+    for (const h of [...timers]) drop(h);
+    pending.clear();
+    for (const st of sections.values()) st.off();
+    sections.clear();
+  }
+  /** A new story: nothing from before is told in it, or counts as done before. The view they are on stays. */
+  offs.push(core.on("reset", () => {
+    letGo();
+    for (const x of [visited, looked, dirty]) x.clear();
+    visited.add(current);
+    fields = new WeakMap(); known = new WeakMap();
+    if (o.reading) scan();
+    rest = clicked = last = null;
+    lastTick = now();
+  }));
   offs.push(core.on("retract", () => { last = null; }));
   offs.push(page.onRoute(onRoute));                                // routes also drive rescan() and abandon()
   if (o.navigation) offs.push(page.on("pointerdown", notePointer));
@@ -337,9 +354,7 @@ export function createCollectors(core, page, options = {}) {
   return {
     stop() {
       for (const off of offs.splice(0)) off();
-      for (const h of [...timers]) drop(h);
-      for (const st of sections.values()) st.off();
-      sections.clear();
+      letGo();
     },
     rescan: scan,
     visit,

@@ -546,6 +546,7 @@ export function createCore(options = {}) {
     for (const k of Object.keys(cueCount)) cueCount[k] = 0;
     lastPointer = null;
     autopilot = false;
+    emit("reset");                                        // the collectors let go first: no listener of the new story meets the old one
     if (here && keepView) record("navigated", here);      // still on that view: the new story opens there
     emit("clear");
   }
