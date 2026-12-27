@@ -115,7 +115,7 @@ Details: [demo/README.md](demo/README.md).
   a settled id can never be proposed again in that tab. Rejections ride along in the
   packet so the model does not offer them twice, including ones the product knows about
   without having proposed anything.
-- **Small.** Under 30 KB gzipped with the comments, zero dependencies.
+- **Small.** Under 13 KB minified and gzipped, zero dependencies.
 - **Honest about the device.** `platform` is `desktop`, `touch` or `hybrid` once a pointer
   has shown itself; until then the device's own capability hint, or `unknown`.
 
@@ -131,10 +131,10 @@ repository.
 ## Development
 
 ```
-npm test          # node --test, no install step (Node >= 20)
+npm test          # node --test, no install step (Node >= 20); it first holds the size above
 npm run e2e       # the library in real headless Chrome through agent-browser
 npm run e2e:demo  # the demo page, desktop + phone, with a fake model endpoint
-npm run size      # bytes and gzip of src/
+npm run size      # the footprint of src/: the source per file, and minified + gzip as an app ships it
 ```
 
 The full API is in [API.md](API.md); changes in [CHANGELOG.md](CHANGELOG.md).

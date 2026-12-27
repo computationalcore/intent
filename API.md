@@ -213,7 +213,7 @@ the counts (views, returns, shapes per kind, cues fired) without a single word o
 ## Tests
 
 ```
-npm test          # node --test, the unit checks (the runner prints its count), no install (Node >= 20)
+npm test          # the size README.md promises (minified + gzip), then node --test, the unit checks (the runner prints its count); no install (Node >= 20)
 npm run e2e       # real headless Chrome through agent-browser, 33 checks
-npm run size      # bytes and gzip of src/
+npm run size      # the footprint of src/: the source per file, and minified + gzip as an app ships it
 ```

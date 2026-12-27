@@ -56,6 +56,15 @@ line of its model contract, measured and closed.
 - eval: a raw file's `meta` carries `contract`, the first 12 hex of the sha256 of the contract the run
   read, so a run says which line of `demo/engine.js` produced it (before the line: `481b83228555`; with
   its first sentence: `46bf42e48e0d`; now: `24867a0fd31e`).
+- **The README's size is the size an app ships** (2026-12-26). "Small" said about 15 KB gzipped with the
+  comments, a number from 0.2.0 (0.4.1 is 21.8). [PR #3](https://github.com/jbvsmo/intent/pull/3) by
+  @computationalcore made `npm test` hold the promise ("under 30 KB", measured on the source); it now measures
+  what a bundler delivers: `scripts/size.mjs` bundles and minifies `src/index.js` (esbuild 0.28.2, pinned, kept
+  in `~/.cache/intent/`, not a dependency; `ESBUILD=path` or a local install is used instead) and gzips the
+  result: 32.6 KB minified, **12.1 KB gzipped**, so the README says under 13. Measured for comparison, not held:
+  terser 11.4 KB, brotli 11.0 KB, the source without its comments 14.8 KB gzipped (the comments are 7.0 KB of
+  the 21.8). Cutting every opt-in collector and the diagnostics (`pointer`, `counters`, `stats()`, `features()`,
+  `formatPrompt()`) together would save 0.7 KB: the rest is the code.
 
 ## 0.4.0 (2026-12-21)
 
