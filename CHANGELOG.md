@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **a draft deleted letter by letter is an erased draft**, as one deleted at once was. One the page takes away itself,
+  as after sending, is none.
+
 ## 0.6.0 (2027-01-01)
 
 The story ends on what is true now: seven fixes from [PR #5](https://github.com/jbvsmo/intent/pull/5) by

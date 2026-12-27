@@ -522,3 +522,53 @@ test("choices: one that waits is not told when its field became private in the m
   page.change(month); page.ignored.add(month); page.change(month); page.advance(1000);
   assert.deepEqual(points(core).slice(1), []);
 });
+
+test("edits: a draft erased letter by letter is an erased draft, once; a short word is not", () => {
+  const { page, core } = setup();
+  const q = el();
+  const at = (len) => { page.controls.set(q, ctl(q, { label: "Question", len, filled: len > 0 })); page.input(q); };
+  const write = (n) => { for (let i = 1; i <= n; i++) { page.key(q, "x"); at(i); } };
+  const erase = (n) => { for (let i = n - 1; i >= 0; i--) { page.key(q, "Backspace"); at(i); } };
+  write(10); erase(10);
+  assert.deepEqual([core.features().draftsErased, core.packet().points[1].detail], [1, "started and erased a draft in Question"]);
+  assert.ok(cues(core).includes("erased"));
+  write(3); erase(3);
+  assert.equal(core.features().draftsErased, 1, "three letters are no draft, whatever stood there before");
+  write(10); erase(10);
+  assert.equal(core.features().draftsErased, 2);
+  page.fire("focusout", { target: q }); at(10); erase(10);
+  assert.equal(core.features().draftsErased, 2, "text that was already there");
+});
+
+test("edits: a draft is erased also when the field is empty before the key that emptied it is heard", () => {
+  const { page, core } = setup();
+  const q = el(), holds = (len) => page.controls.set(q, ctl(q, { label: "Message", len, filled: len > 0 }));
+  holds(0);
+  for (let i = 1; i <= 10; i++) { page.key(q, "x"); holds(i); page.input(q); }
+  holds(0); page.key(q, "Backspace"); page.input(q);
+  assert.equal(core.features().draftsErased, 1);
+  page.key(q, "Backspace"); page.input(q);
+  assert.equal(core.features().draftsErased, 1, "nothing left to erase");
+});
+
+test("edits: a draft that was sent is not erased by what is typed after it, with a form or without one", () => {
+  for (const inForm of [true, false]) {
+    const { page, core } = setup();
+    const q = el(), form = el(), send = el();
+    const holds = (len) => page.controls.set(q, ctl(q, { label: "Message", len, filled: len > 0 }));
+    const at = (len, key) => { page.key(q, key); holds(len); page.input(q); };
+    if (inForm) { page.forms.set(q, form); page.forms.set(form, form); }
+    page.actions.set(send, { label: "Send", context: null, nav: null });
+    holds(0); page.active = q;
+    for (let i = 1; i <= 11; i++) at(i, "x");
+    page.fire("focusout", { target: q }); page.active = send; page.click(send);
+    if (inForm) page.fire("submit", { target: form });
+    holds(0); page.active = q;                                // the page empties the field, no event says so
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 6, 7]) at(n, "x");
+    for (let i = 6; i >= 0; i--) at(i, "Backspace");
+    assert.equal(core.features().draftsErased, 0, "seven letters are no draft");
+    for (let i = 1; i <= 10; i++) at(i, "x");
+    for (let i = 9; i >= 0; i--) at(i, "Backspace");
+    assert.equal(core.features().draftsErased, 1, "ten are");
+  }
+});

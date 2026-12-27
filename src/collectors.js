@@ -160,7 +160,7 @@ export function createCollectors(core, page, options = {}) {
   const fields = new WeakMap();
   function fieldState(el) {
     let s = fields.get(el);
-    if (!s) fields.set(el, s = { typed: 0, prevLen: 0, lastAt: 0, paused: false, dels: [], lastCue: -Infinity });
+    if (!s) fields.set(el, s = { typed: 0, longest: 0, lastAt: 0, paused: false, dels: [], lastCue: -Infinity });
     return s;
   }
   function abandon() {
@@ -221,7 +221,10 @@ export function createCollectors(core, page, options = {}) {
         return;
       }
       if ((e.ctrl || e.meta) && /^[zyZY]$/.test(e.key)) { core.addCue("undo"); s.lastAt = t; s.paused = false; return; }
-      if (e.key.length === 1 && !e.ctrl && !e.meta && !e.alt) { s.typed++; s.lastAt = t; s.paused = false; }
+      if (e.key.length === 1 && !e.ctrl && !e.meta && !e.alt) {
+        if (!c.len && s.longest) s.typed = s.longest = 0;   // the page emptied it, as after sending: a new draft starts
+        s.typed++; s.lastAt = t; s.paused = false;
+      }
     }));
     offs.push(page.on("input", (e) => {
       const el = e.target;
@@ -230,11 +233,12 @@ export function createCollectors(core, page, options = {}) {
       markDirty(el);
       if (c.type !== "text") return;
       const s = fieldState(el);
-      if (c.draft !== false && s.prevLen >= o.draftMin && c.len === 0 && s.typed >= o.draftMin) {
+      if (c.len) { s.longest = Math.max(s.longest, c.len); return; }
+      if (c.draft !== false && s.longest >= o.draftMin && s.typed >= o.draftMin) {      // at once or letter by letter
         core.record("edited", { label: c.label, detail: ph("erasedDraft", { label: c.label }) });
         core.addCue("erased");
       }
-      s.prevLen = c.len;
+      s.longest = 0;
     }));
     offs.push(page.on("submit", (e) => {
       const form = e.target && page.formOf(e.target);
