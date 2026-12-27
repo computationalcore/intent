@@ -455,3 +455,29 @@ test("not on purpose: by id or by handle, all of a repeated action goes, and onl
     assert.equal(core.explain(other), "How this was picked: you clicked Invoices.");
   }
 });
+
+test("prompt: with little room the later of two equal points stays, and a change is never told without the one that undid it", () => {
+  const { core } = setup({ budgetChars: 195 });
+  core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew on" });
+  core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew off" });
+  assert.ok(core.prompt().startsWith("What the user did on this page: turned Auto-renew off. These"), core.prompt());
+  assert.ok(core.narrative().includes("turned Auto-renew on; turned Auto-renew off"), "with room, both");
+
+  const alone = core.narrative().length - "turned Auto-renew on; ".length;
+  for (let budgetChars = 150; budgetChars < 420; budgetChars++) {       // "on" is part of a shape and shorter, "off" is neither
+    const { core: c } = setup({ budgetChars });
+    c.record("navigated", { label: "Plan" });
+    c.record("changed", { label: "Auto-renew", detail: "turned Auto-renew on" });
+    c.record("navigated", { label: "Billing" });
+    c.record("revisited", { label: "Plan" });
+    c.record("changed", { label: "Auto-renew", detail: "turned Auto-renew off" });
+    const out = c.prompt();
+    assert.ok(out.length <= budgetChars && (!out.includes("Auto-renew on") || out.includes("Auto-renew off")), budgetChars + ": " + out);
+    assert.ok(budgetChars < alone || out.includes("Auto-renew off"), "there is room for it: " + budgetChars + ": " + out);
+  }
+
+  const { core: two } = setup({ budgetChars: 200 });                     // two fields of one name do not wait for each other
+  two.record("changed", { label: "City", context: "From", detail: "set City to Rome" });
+  two.record("changed", { label: "City", context: "To", detail: "set City to " + "Llanfair".repeat(6) });
+  assert.ok(two.prompt().includes("set City to Rome"), two.prompt());
+});

@@ -115,6 +115,8 @@ export const DEFAULTS = Object.freeze({
 });
 const norm = (s) => String(s ?? "").replace(/[\u200b-\u200f\ufeff]/g, "").replace(/\s+/g, " ").trim();
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+/** Two changes of one thing: only the later one still holds. */
+const sameThing = (a, b) => a.kind === "changed" && b.kind === "changed" && a.label === b.label && (a.context || "") === (b.context || "");
 /** A list in words: "A", "A and B", "A, B and C". */
 const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
   : items.length === 2 ? items[0] + " " + and + " " + items[1]
@@ -358,10 +360,16 @@ export function createCore(options = {}) {
       if (answerText) parts.push(answerText);
       return parts.join(" ") + tail;
     };
-    // fill the budget from the most telling down: shapes and points interleave by worth
-    const queue = pointItems.map((i) => ({ i, worth: i.w[1] })).concat(shapeItems.map((i) => ({ i, worth: 3 + i.w / 2 }))).sort((a, b) => b.worth - a.worth);
-    used.clear();
-    for (const { i } of queue) { used.add(i); if (render().length > maxChars) used.delete(i); }
+    // a later change of the same thing: the earlier one is never told without it ("turned it on", when it is off by now)
+    const undoes = (a, b) => sameThing(a.p, b.p) && a.w[2] > b.w[2];
+    // fill the budget from the most telling down: shapes and points interleave by worth, the later point first
+    const queue = pointItems.map((i) => ({ i, worth: Math.max(...pointItems.filter((j) => j === i || undoes(i, j)).map((j) => j.w[1])), at: i.w[2] }))
+      .concat(shapeItems.map((i) => ({ i, worth: 3 + i.w / 2, at: -1 }))).sort((a, b) => b.worth - a.worth || b.at - a.at);
+    for (const { i } of queue) {
+      if (i.p && pointItems.some((j) => undoes(j, i) && !used.has(j))) continue;
+      used.add(i);
+      if (render().length > maxChars) used.delete(i);
+    }
     if (!used.size && queue.length) used.add(queue[0].i);                 // one thing, clipped, rather than nothing
     const out = render();
     return out.length > maxChars ? clip(out, maxChars) : out;

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **with little room, `prompt()` keeps the later of two equal points,** and never a change without the one that undid it.
+  On, then off, could be told as "turned Auto-renew on". With enough room nothing changes.
+
 ## 0.5.2 (2026-12-30)
 
 A privacy fix from [PR #4](https://github.com/jbvsmo/intent/pull/4) by @computationalcore: a card number and a shown
