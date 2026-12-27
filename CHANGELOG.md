@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+- **what a person writes in an editor is never read as a name, a section or a selection** (a text area, a `contenteditable`
+  block, `role="textbox"` / `"searchbox"` / `"spinbutton"`, read only or not). Before, an editor without a name was named
+  by its text, so a click or a resting pointer recorded the draft, and selecting one's own words recorded them. An unnamed
+  text area now takes its `placeholder`.
+- **inside an editor only a `data-signal` names a thing.** A link, a picture or a to-do box in a text was named by its
+  words, its `alt` or its `title`. Your own buttons in an editor need a `data-signal` now too.
+- **an ignored part stays ignored inside something that is read**: its text is left out of the name of the button, label,
+  legend, heading or section around it, so is a picture in it, and a selection that touches it is not recorded. A
+  `<label>` that is ignored itself no longer names its field.
+- **a number, a date or a time is recorded as filled in, no longer with its value** ("filled in Birthday", before "set
+  Birthday to 1961-07-09"). Where the value is no secret, `data-signal-value` on the field or around it brings it back:
+  "set Seats to 3". Sliders and color fields are unchanged. Without the mark the point is `filled`, with weight 2 and no
+  `detail` (before: `changed`, weight 4), so code that looks for `changed` needs it. Typing in such a field now counts as
+  typing: it can give the `hesitation` and `correction` cues, it holds suggestions back while it goes on, and `counters`
+  counts its keys.
+- "was not on purpose" works with the suggestion's id as well as its handle, and takes every occurrence of its points
+  out of the story, not one. `retract` fires once for each of them.
+- `retract(kind, fields)` finds the choice by its `detail`; without one it takes the latest that fits (before: the
+  first, so undoing "Starter" could remove "Pro"). Long selections and statements are found too.
+- "weighed Starter and Team before choosing" is said only when the change was in that group. When something else was
+  changed after, it is "looked at Starter and Team", no longer "without choosing": nobody can tell. The new wording is `phrases.weighingOther`.
+- `stop()` also drops what was still waiting to be recorded. Sections that left the page are let go, so a page that stays
+  open all day keeps seeing new ones (before: none after the first 200). `maxSections` now means "at the same time".
+- a field with suggestions (`<input role="combobox">`) is "filled in City", or "chose Lisbon in City" under
+  `data-signal-value` (before: "chose  in City", with nothing in the gap). A choice without a value is not recorded.
+- a `data-signal-ignore` or an editor role on a web component also holds for a selection a script makes inside it, also
+  when all of the component is selected.
+- a list (`<select>`) without a label is no longer named by all its options; it goes by its `title` or `name`, or by the
+  named block around it, and is not recorded without any of them. A label with nothing to read leads on to the placeholder.
+- emptying a number, a date or a time to correct it is not "started and erased a draft".
+- text selected inside a plain field is left out by the field itself, not only because browsers happen to call that
+  selection collapsed (they all do today). Every part of a selection is checked, not the first.
+- **a page opened from the disk no longer tells the person's folders.** On a `file:` address (a double click, a desktop
+  app) or a `content:` one (a phone's file manager) the route was the path on the disk, so the story for a model could begin with "opened Users › Maria lopes ›
+  Private". It is "Home" now, or the name after the `#`. `visit(label)` names a screen there. The path of an
+  address on the web is named as before, without the values in it.
+- **a form inside an ignored part keeps its name to itself**, also when a field outside belongs to it (`form="…"`): a form
+  left half filled is then "started a form and left it unfinished", without the name.
+- **what an address marks as a value is never read, also after the `#`.** `#/search?q=knee-pain` was "opened Search?q=knee
+  pain", and a sign-in that came back with `#access_token=…` told the token. Now it is "Search", and "Home". The same for
+  what follows a `;` (`/cart;jsessionid=…` is "Cart"), for a part of the path with a `=` in it, and for all of these when
+  they are encoded (`%3F`, `%3D`). A plain part of the path is still a name: `/search/knee-pain`.
+  After the `#`, all that follows a `;` or `?` goes. A `=` before them takes the whole part with it, up to a second `#`.
+- a link to a heading in an ignored part or in an editor no longer tells it through its `id` (`#divorce-papers`,
+  `#diagn%C3%B3stico`, `#/faq#divorce-papers`), once the heading is on the page. A known limit: an `id` that itself
+  holds a `#` can still be told, as in `#loan-#2?next=/home`.
+
 ## 0.4.1 (2026-12-24)
 
 A patch release for a bug found by the first outside reader of the code and fixed in

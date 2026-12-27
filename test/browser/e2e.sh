@@ -170,6 +170,37 @@ JS
 )")" "counters: pointer, click, scroll, key and delete each grew after real input ($s0 → $(ev <<< '(() => JSON.stringify([ip.stats().pointer, ip.stats().click, ip.stats().scroll, ip.stats().key, ip.stats().delete, ip.stats().last]))()' | tail -1))"
 A "$(TRUE "$(ev <<< '(() => !JSON.stringify(ip.packet()).includes("total"))()' | tail -1)")" "counters: the counts never ride along in the packet"
 
+# 13b. private text: an editor's words, an ignored part, a typed date
+ab scrollintoview "#ed" >/dev/null; ab wait 200 >/dev/null; ab hover "#ed" >/dev/null; ab wait 1700 >/dev/null; ab click "#ed" >/dev/null
+ab scrollintoview "#doc" >/dev/null; ab wait 1900 >/dev/null
+for sel in "#ed" "#own" "#mixed"; do
+  ev <<JS >/dev/null
+(() => window.__select("$sel"))()
+JS
+  ab wait 400 >/dev/null
+done
+ev <<'JS' >/dev/null
+(() => { const b = document.getElementById("born"); b.value = "1961-07-09"; b.dispatchEvent(new Event("input", { bubbles: true })); b.dispatchEvent(new Event("change", { bubbles: true })); })()
+JS
+ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => !/zebra|4711|1961/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from an editor, an ignored part or a date field"
+A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="filled" && x[1]==="Birthday"))()' | tail -1)")" "private text: the date is filled in, that is all"
+ev <<'JS' >/dev/null
+(async () => { await window.__type("#city", "zebra town"); const c = document.getElementById("city"); c.dispatchEvent(new Event("change", { bubbles: true })); c.blur(); })()
+JS
+ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => window.__log.some((x) => x[0]==="filled" && x[1]==="City") && !/zebra|chose  in/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a field with suggestions is filled in, whatever was typed"
+
+# 13c. words in a field selected with a real keyboard and mouse; what sits in a text; an ignored label
+ab scrollintoview "#nick" >/dev/null; ab click "#nick" >/dev/null; ab keyboard type "zebra nickname" >/dev/null
+ab press Control+a >/dev/null; ab wait 500 >/dev/null; ab dblclick "#nick" >/dev/null; ab wait 500 >/dev/null
+A "$(TRUE "$(ev <<< '(() => { const n = document.getElementById("nick"); return n.value === "zebra nickname" && n.selectionEnd > n.selectionStart && !/zebra/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])); })()' | tail -1)")" "private text: words selected inside a plain field"
+ab click "#todo input" >/dev/null; ab wait 450 >/dev/null; ab click "#who" >/dev/null; ab wait 450 >/dev/null
+for sel in "#pasted" "#locked"; do ab hover "$sel" >/dev/null; ab wait 1700 >/dev/null; ab click "$sel" >/dev/null; done; ab wait 400 >/dev/null
+A "$(TRUE "$(ev <<< '(() => document.querySelector("#todo input").checked && document.getElementById("who").checked && !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: a box and a link in a text, a read-only text, an ignored label"
+for id in note card; do ev <<< "__part('$id')" >/dev/null; done
+A "$(TRUE "$(ev <<< '(() => window.__picked.filter((s) => /zebra/.test(s)).length === 6 && !/zebra/i.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])))()' | tail -1)")" "private text: no word from inside a web component, also when all of it is selected ($(ev <<< 'JSON.stringify(window.__picked)' | tail -1))"
+
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'
 (() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()

@@ -19,8 +19,9 @@
  *   actionTarget(el)     { label, context, nav: "tab" | "anchor" | "view" | null, control, link }
  *                        or null when the click landed on nothing nameable; link = a real
  *                        <a href>, recorded only if no route change follows it
- *   control(el)          { el, type, label, value, context, group?, len?, filled? } | null
- *                        type: text | select | radio | checkbox | value | file
+ *   control(el)          { el, type, label, value, context, group?, len?, filled?, draft? } | null
+ *                        type: text | select | radio | checkbox | value | file; draft: false = a number, a date
+ *                        or a time, which one key can empty
  *   formOf(el)           the <form> around el (or el itself), or null
  *   formLabel(form)
  *   route()              label of the current view
@@ -59,6 +60,9 @@ export function createCollectors(core, page, options = {}) {
   const offs = [];
   const now = () => page.now();
   const ph = core.phrase;
+  const timers = new Set();                 // what still waits to be recorded: dropped by stop()
+  const later = (fn, ms) => { const h = page.soon(() => { timers.delete(h); fn(); }, ms); timers.add(h); return h; };
+  const drop = (h) => { timers.delete(h); page.cancel(h); };
 
   /* ---- platform: only what the device has shown, never inferred from a stream it lacks ---- */
   const seen = { hover: false, touch: false };
@@ -104,13 +108,14 @@ export function createCollectors(core, page, options = {}) {
     const c = e.target && page.control(e.target);
     if (!c || page.isIgnored(e.target)) return;
     if (o.edits) markDirty(e.target);
+    if (c.type === "select" && !c.value) return;   // emptied, or a list that shows no choice: nothing to say
     if (c.type === "text") {                // committed text: the field, never the content
       if (e.type === "change" && c.filled) core.record("filled", { label: c.label, context: c.context });
       return;
     }
     const prev = pending.get(c.el);
-    if (prev) page.cancel(prev);
-    pending.set(c.el, page.soon(() => {
+    if (prev) drop(prev);
+    pending.set(c.el, later(() => {
       pending.delete(c.el);
       const detail = c.type === "select" ? ph("chose", c)
         : c.type === "radio" ? (c.group ? ph("chose", { value: c.value, label: c.group }) : ph("picked", { label: c.value }))
@@ -124,13 +129,19 @@ export function createCollectors(core, page, options = {}) {
   }
 
   /* ---- reading: sections seen, and seen again ---- */
-  const sections = new Map();               // el -> state
+  const sections = new Map();               // el -> state, for what is on the page now
+  const known = new WeakMap();              // el -> state, so a section that comes back is known again
   function scan() {
-    for (const s of page.sections()) {
+    const here = page.sections(), els = new Set(here.map((s) => s.el));
+    for (const [el, st] of sections) if (!els.has(el)) { st.off(); st.visible = false; st.left = now(); sections.delete(el); }   // it left the page: let it go
+    for (const s of here) {
       if (sections.has(s.el) || sections.size >= o.maxSections) continue;
-      const st = { label: s.label, context: s.context, visible: false, visMs: 0, awayMs: 0, read: false, again: false };
+      const st = known.get(s.el) || { visMs: 0, awayMs: 0, read: false, again: false };
+      Object.assign(st, { label: s.label, context: s.context, visible: false });
+      if (st.read && now() - st.left >= o.revisitMs) Object.assign(st, { read: false, visMs: 0, awayMs: 0, again: true });   // gone from the page is away too
+      known.set(s.el, st);
       sections.set(s.el, st);
-      offs.push(page.observe(s.el, (v) => { st.visible = v; }));
+      st.off = page.observe(s.el, (v) => { st.visible = v; });
     }
   }
 
@@ -165,15 +176,15 @@ export function createCollectors(core, page, options = {}) {
       if (a.control) return;                // its change event reports the value
       if (a.link) {                         // "opened Faq" beats "clicked FAQ" when the page actually changed
         const seq = routeSeq;
-        page.soon(() => { if (seq === routeSeq) core.record("clicked", { label: a.label, context: a.context }); }, o.linkMs);
+        later(() => { if (seq === routeSeq) core.record("clicked", { label: a.label, context: a.context }); }, o.linkMs);
         return;
       }
       core.record("clicked", { label: a.label, context: a.context });
     }));
     offs.push(page.on("change", handleChange), page.on("input", handleChange));
     offs.push(page.on("selectionchange", () => {
-      if (selTimer) page.cancel(selTimer);
-      selTimer = page.soon(() => {
+      if (selTimer) drop(selTimer);
+      selTimer = later(() => {
         selTimer = null;
         const s = page.selection();
         if (!s || page.isIgnored(s.container)) return;
@@ -204,7 +215,7 @@ export function createCollectors(core, page, options = {}) {
       markDirty(el);
       if (c.type !== "text") return;
       const s = fieldState(el);
-      if (s.prevLen >= o.draftMin && c.len === 0 && s.typed >= o.draftMin) {
+      if (c.draft !== false && s.prevLen >= o.draftMin && c.len === 0 && s.typed >= o.draftMin) {
         core.record("edited", { label: c.label, detail: ph("erasedDraft", { label: c.label }) });
         core.addCue("erased");
       }
@@ -292,7 +303,12 @@ export function createCollectors(core, page, options = {}) {
   onRoute();
 
   return {
-    stop() { for (const off of offs.splice(0)) off(); },
+    stop() {
+      for (const off of offs.splice(0)) off();
+      for (const h of [...timers]) drop(h);
+      for (const st of sections.values()) st.off();
+      sections.clear();
+    },
     rescan: scan,
     visit,
   };

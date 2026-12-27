@@ -51,9 +51,9 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `reread` | read Refunds again | a section left and read again (weak: weight 1, told in the story only through its shape) |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
-| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, date, file; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
-| `filled` | filled in Question | a text field was committed non-empty (the field's name, never its content) |
-| `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars, skipped for select-all) |
+| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
+| `filled` | filled in Question | a text, number, date or time field was committed non-empty (the field's name, never its content) |
+| `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars; skipped for select-all, in an editor, and across an ignored part) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
 | `edited` | started and erased a draft in Question · started the Contact form and left it unfinished | edit friction, content-free |
 | `stated` | said “lower the bill without losing my notes” | **you** call `record("stated", …)` with words the person chose to give you (a line they typed on purpose, a reading they confirmed). Weight 6: outranks everything observed, and leads `explain()` |
@@ -77,7 +77,7 @@ words, and they never read content or show timing:
 | `loop` | were going in circles between Plan, Billing and Security | three or more views, each seen at least twice, and at least nine visits among them |
 | `dead-end` | opened Security but left right away | a view opened for the first time and left within `quickMs` (1.5 s) without doing anything there |
 | `rereading` | read Refunds more than once | a `reread` on the same stay in its view, or two anyway (coming back to a tab re-reads its section; that alone is not re-reading) |
-| `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing | two or more hover rests on options of one named group (desktop) |
+| `weighing` | looked at Starter and Team without choosing · weighed Starter and Team before choosing · looked at Starter and Team | two or more hover rests on options of one named group (desktop). "Before choosing" only for a choice in that group; when something else was changed after, neither is claimed |
 | `drafts` | erased 2 drafts in Question | a draft erased more than once in the same field |
 
 Every pattern lists its `support`: the point ids it rests on. The packet marks each point
@@ -92,10 +92,10 @@ In `explain()`, a run of the same kind is listed once: *"you looked at Venice an
 Florence, pinned Rome"*. The list wording is `phrases["group:<kind>"]`, or derived from
 the kind's own wording.
 
-**Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context })`,
+**Undone is gone.** `ip.retract(pin.id)`, or `ip.retract("pinned", { label, context, detail })`,
 takes a point back when the user undoes the action, so the trail never claims something
-that is no longer true. A point recorded several times loses one; suggestions still on
-the table lose it too.
+that is no longer true. Without `detail` it is the latest one that fits. A point recorded
+several times loses one; suggestions still on the table lose it too.
 
 **Your own kinds.** A product has its own vocabulary (pins, exclusions, places explored).
 Register it once and `record()` it like any other point:
@@ -125,6 +125,33 @@ works the same way: `data-signal` on a map's dots and groups is enough.
 **Never read.** `[data-signal-ignore]` subtrees, `type=password`, `type=hidden`,
 `autocomplete="cc-*"`, `name` containing cvv / cvc / ssn / secret. Text field content is
 never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
+That holds for text areas, `contenteditable` blocks and ARIA text fields too, also when they are read only: their text
+is never a name or a selection. Inside one, only a `data-signal` names a thing: an `aria-label`, an `alt` or a `title`
+there may have been pasted. That goes for your own buttons there too: "Delete row" in a block editor needs a
+`data-signal`. An ignored `<label>` gives no name; the field goes by its placeholder or `name`. A number,
+date or time field gives its value only under `data-signal-value` (on the field or around it):
+`<label data-signal-value>Seats <input type="number"></label>`.
+
+Of a web component only the component itself is seen (its name, a click on it), never what is typed in it. Put
+`data-signal-ignore` on the component or outside it: a mark inside one, around a `<slot>`, does not hold for what the
+page puts in the slot. Nothing inside a frame is read.
+
+**What only the page can know.** A name the page shows is read as a name, also when it repeats what somebody typed. Put
+`data-signal-ignore` on these, or give them a `data-signal`:
+- typed text that is copied into an `aria-label`, a heading, a button or a row of a list
+- a suggestion that is clicked: "filled in City" hides the value, a click on the option says "clicked Lisbon"
+- a search or a person in the address: `/search/knee-pain` is "opened Search › Knee pain". Use a query string, before or
+  after the `#`: it is never read
+- a secret that is a part of the path or stands alone after the `#`: `/reset/8TzkeY…`, `/#8TzkeY…`. Nothing tells it from
+  a name. Take it out of the address before `intent()` runs (`history.replaceState`), and put none there later.
+  `visit(label)` adds a name, the address is still told
+- the `id` of an ignored heading, when the address names it before the heading is on the page: give it an `id` that says
+  nothing
+- a page that is one large editor (`document.designMode = "on"`)
+- the person's folders in the address of a desktop app with a scheme of its own (`my-app://c:/Users/maria/…`)
+
+A page opened from the disk (`file:`, `content:`) has the person's folders for an address, so its path is never read: the
+view is "Home", or the name after the `#`. Name your screens there with `visit(label)`.
 
 ## Timing cues (internal, never shown)
 
@@ -214,6 +241,6 @@ the counts (views, returns, shapes per kind, cues fired) without a single word o
 
 ```
 npm test          # the size README.md promises (minified + gzip), then node --test, the unit checks (the runner prints its count); no install (Node >= 20)
-npm run e2e       # real headless Chrome through agent-browser, 33 checks
+npm run e2e       # real headless Chrome through agent-browser
 npm run size      # the footprint of src/: the source per file, and minified + gzip as an app ships it
 ```

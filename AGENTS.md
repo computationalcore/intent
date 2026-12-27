@@ -36,7 +36,7 @@ this repo's CHANGELOG.md.
 4. **Before every commit:** `npm test` (first `scripts/size.mjs`: src/ minified and gzipped under the
    size README.md promises, esbuild pinned and kept in `~/.cache/intent/`, not a dependency; then the
    unit checks; the runner prints its count) green; if `src/page.js` or
-   `src/collectors.js` changed, also `npm run e2e` (33 checks, real headless Chrome via
+   `src/collectors.js` changed, also `npm run e2e` (real headless Chrome via
    agent-browser; it refuses to run against a stale server or a broken module). Keep
    browser suites sequential: the box has 2 cores.
 5. **Commit per working session** on `master`, message `session: <short goal>`. One

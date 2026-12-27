@@ -357,3 +357,19 @@ test("clear(): the new story opens on the view the person is still on, so a retu
   core.clear();
   assert.deepEqual(core.packet().points.map((p) => p.label), ["Billing"]);
 });
+
+test("weighing: only a choice in the same group is what the weighing led to", () => {
+  const told = (change) => {
+    const { core, at } = setup();
+    for (const label of ["Starter", "Team"]) core.record("considered", { label, context: "Plan tier" });
+    at(2000, () => core.record("changed", change));
+    const p = core.patterns().find((x) => x.kind === "weighing");
+    return [p.text, p.support.length];
+  };
+  const open = ["looked at Starter and Team", 2], chose = ["weighed Starter and Team before choosing", 3];
+  assert.deepEqual(told({ label: "Auto-renew", detail: "turned Auto-renew off" }), open, "an unrelated switch is no choice between them");
+  assert.deepEqual(told({ label: "Pro", detail: "chose Pro in Plan" }), open, "a group with another name than the section: it may have been the choice, so never \"without choosing\"");
+  assert.deepEqual(told({ label: "Team", detail: "chose Team" }), chose, "one of them");
+  assert.deepEqual(told({ label: "Plan tier", detail: "chose Pro in Plan tier" }), chose, "a select named like the group");
+  assert.deepEqual(told({ label: "Pro", detail: "chose Pro in Plan tier" }), chose, "a third one of the same group");
+});

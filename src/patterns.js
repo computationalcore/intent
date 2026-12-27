@@ -119,9 +119,10 @@ export function createPatterns(options = {}) {
     // options rested on (desktop), chosen or not
     for (const occ of groups((q) => q.kind === "considered" && q.context, byContext)) {   // options of one named group
       if (occ.length < 2) continue;
-      const chosen = log.find((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at);
-      const names = [...new Set(occ.map((q) => q.label))];
-      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
+      const group = occ[0].context, names = [...new Set(occ.map((q) => q.label))];
+      const among = (r) => names.includes(r.label) || r.label === group || r.detail === phrase("chose", { value: r.label, label: group });   // one of them, or another of the same group: never an unrelated switch
+      const after = log.filter((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at), chosen = after.find(among);
+      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
     }
 
     // drafts erased in the same field, more than once
@@ -157,8 +158,8 @@ export function createPatterns(options = {}) {
 
   /** The latest occurrence of a point still in the story (also one the packet's cap evicted). */
   function last(id) { for (let i = log.length - 1; i >= 0; i--) if (log[i].id === id) return log[i]; return null; }
-  function lastMatching(kind, label, context) {
-    for (let i = log.length - 1; i >= 0; i--) if (log[i].kind === kind && log[i].label === label && (log[i].context || "") === (context || "")) return log[i];
+  function lastMatching(fits) {
+    for (let i = log.length - 1; i >= 0; i--) if (fits(log[i])) return log[i];
     return null;
   }
   return { note, forget, expire, clear, detect, features, last, lastMatching, log: () => log.slice() };
