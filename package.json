@@ -17,6 +17,7 @@
     "access": "public"
   },
   "scripts": {
+    "pretest": "node scripts/size.mjs",
     "test": "node --test test/*.test.js",
     "e2e": "bash test/browser/e2e.sh",
     "e2e:demo": "bash test/browser/demo.sh",
