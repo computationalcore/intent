@@ -514,3 +514,11 @@ test("choices: a choice without a value is no choice", () => {
   page.change(sel); page.advance(300);
   assert.equal(points(core).at(-1)[3], "chose Pro in Plan");
 });
+
+test("choices: one that waits is not told when its field became private in the meantime", () => {
+  const { page, core } = setup();
+  const month = el();
+  page.controls.set(month, ctl(month, { type: "select", label: "Month", value: "04" }));
+  page.change(month); page.ignored.add(month); page.change(month); page.advance(1000);
+  assert.deepEqual(points(core).slice(1), []);
+});
