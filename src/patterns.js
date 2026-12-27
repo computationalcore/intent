@@ -37,7 +37,7 @@ export const DEFAULTS = Object.freeze({
 export function createPatterns(options = {}) {
   const o = { ...DEFAULTS, ...options };
   const phrase = options.phrase;                       // (name, fields) => string, from the core's wording table
-  let log = [];                                        // { id, kind, label, context, detail, at, view, isView }
+  let log = [];                                        // { id, kind, label, context, detail, erased, at, view, isView }
   let curView = null;
 
   const isViewKind = (kind) => kind === "navigated" || kind === "revisited";
@@ -46,7 +46,7 @@ export function createPatterns(options = {}) {
   function note(p) {
     const isView = p.kind === "navigated" || p.kind === "revisited";
     if (isView) curView = byPlace(p);
-    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, at: p.at, view: curView, isView });
+    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, erased: !!p.erased, at: p.at, view: curView, isView });
     if (log.length > o.maxLog) log.splice(0, log.length - o.maxLog);
   }
   /** Take occurrences back (an undone action, a "not on purpose"): all, or just the latest one. */
@@ -130,7 +130,7 @@ export function createPatterns(options = {}) {
     }
 
     // drafts erased in the same field, more than once
-    for (const occ of groups((q) => q.kind === "edited" && q.detail === phrase("erasedDraft", { label: q.label }))) {
+    for (const occ of groups((q) => q.erased)) {
       if (occ.length < 2) continue;
       out.push({ kind: "drafts", label: occ[0].label, text: phrase("drafts", { n: occ.length, label: occ[0].label }), support: [...new Set(occ.map((q) => q.id))], strength: occ.length });
     }
@@ -152,8 +152,8 @@ export function createPatterns(options = {}) {
       clicks: n((q) => q.kind === "clicked"),
       selections: n((q) => q.kind === "selected"),
       filled: n((q) => q.kind === "filled"),
-      draftsErased: n((q) => q.kind === "edited" && q.detail === phrase("erasedDraft", { label: q.label })),
-      formsAbandoned: n((q) => q.kind === "edited" && q.detail !== phrase("erasedDraft", { label: q.label })),
+      draftsErased: n((q) => q.erased),
+      formsAbandoned: n((q) => q.kind === "edited" && !q.erased),
       hoverRests: n((q) => q.kind === "considered"),
       stated: n((q) => q.kind === "stated"),
       cues: { ...cues },

@@ -406,3 +406,13 @@ test("reconsidering: only what was done on that view, before they came back to i
   core.record("revisited", { label: "Plan", context: "Home" });
   assert.deepEqual(core.patterns().map((p) => [p.context, p.text]), [["Home", "went back to Plan after changing something there"]]);
 });
+
+test("drafts: a long field name does not turn an erased draft into an unfinished form", () => {
+  for (const name of ["Q".repeat(48), "Q".repeat(49), "What would you like to tell us about your last order with us", "Q".repeat(200)]) {
+    const { core, at } = setup();
+    for (let i = 0; i < 2; i++) at(5000, () => core.record("edited", { label: name, detail: core.phrase("erasedDraft", { label: name }) }));
+    core.record("edited", { label: name, detail: core.phrase("abandonedForm", { label: name }) });
+    const f = core.features();
+    assert.deepEqual([f.draftsErased, f.formsAbandoned, core.patterns().map((p) => p.kind)], [2, 1, ["drafts"]], name.length + " letters");
+  }
+});

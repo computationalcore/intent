@@ -216,14 +216,15 @@ export function createCore(options = {}) {
     if (!label) return null;                                  // an unnamed target carries no meaning: dropped
     const context = clip(norm(fields.context), o.maxLabel) || undefined;
     const detail = fields.detail ? clip(norm(fields.detail), o.maxLabel * 2) : undefined;
+    const erased = kind === "edited" && norm(fields.detail) === norm(phrase("erasedDraft", { label: norm(fields.label) }));    // told apart before the names are cut
     const t = now();
     const hit = pts.find((p) => p.kind === kind && p.label === label &&
       (p.context || "") === (context || "") && (p.detail || "") === (detail || ""));
     if (kind === "navigated" || kind === "revisited") lastView = { label, context };
-    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, at: t }); return pub(hit); }
+    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, erased }); return pub(hit); }
     const p = { id: "p" + (++seq), kind, label, context, detail, at: t, count: 1 };
     pts.push(p);
-    shapes.note({ ...p });
+    shapes.note({ ...p, erased });
     while (pts.length > o.maxPoints) {                       // full: drop the least telling point
       let worst = 0;
       for (let i = 1; i < pts.length; i++) if (lower(pts[i], pts[worst])) worst = i;

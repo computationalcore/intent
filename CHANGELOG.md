@@ -15,6 +15,7 @@
 - **undo never brings back what was already too old.** Taking back the second of two clicks left the first in the story,
   also when it was older than the window, and at the place of the second. A repeated point that the packet's cap had
   dropped lost every occurrence at once. It loses the latest now, like any other. A suggestion still on the table follows.
+- **a draft erased in a field with a long name (over 48 letters) is counted as one**, no longer as a form left unfinished.
 
 ## 0.5.2 (2026-12-30)
 
