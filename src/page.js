@@ -15,12 +15,16 @@
 const TEXT = "textarea,[role=textbox],[role=searchbox]";       // written in by what they are, also when switched to read only
 const FIELD = TEXT + ",[role=spinbutton]";                      // so is a number, but nobody pastes a named thing into it
 
+// what autocomplete says of a card or a password: whole words, in any case. A password word around a whole form only keeps the browser from filling it in
+const HINTS = ['^="cc-" i]', '*=" cc-" i]', '*="\\a cc-" i]', '*="\\9 cc-" i]', '~="current-password" i]:not(form)', '~="new-password" i]:not(form)'].map((s) => "[autocomplete" + s).join();
+const WAS_PRIVATE = /^password$|(^|\s)(cc-|(current|new)-password(\s|$))/i;      // the same, for what an attribute said before
+
 export const SEL = Object.freeze({
   actionable: '[data-signal],a,button,summary,input[type=submit],input[type=button],input[type=reset],[role=button],[role=tab],[role=menuitem],[role=link],[role=option],[role=treeitem]',
   control: "input,select,textarea,[role=combobox],[role=listbox],[role=textbox],[role=searchbox],[role=slider],[role=spinbutton],[role=switch],[role=checkbox],[role=radio]",
   section: "[data-signal-section],section,article",
   heading: "h1,h2,h3,h4",
-  ignore: '[data-signal-ignore],[type=password],[type=hidden],[autocomplete^="cc-"],[name*="cvv" i],[name*="cvc" i],[name*="ssn" i],[name*="secret" i]',
+  ignore: HINTS + ',[data-signal-ignore],[type=password],[type=hidden],[name*="cardnum" i],[name*="card-num" i],[name*="card_num" i],[name*="cvv" i],[name*="cvc" i],[name*="ssn" i],[name*="secret" i]',
   editor: FIELD + ",[contenteditable]",
 });
 
@@ -39,7 +43,8 @@ function around(el, sel) {
   for (let e = el; e; e = e.getRootNode?.().host) { const hit = e.closest?.(sel); if (hit) return hit; }
   return null;
 }
-export const isIgnored = (el) => !!around(el, SEL.ignore);
+const once = new WeakSet();                                    // fields that were private before: a password its eye button shows, a card field that lost its hint
+export const isIgnored = (el) => !!around(el, SEL.ignore) || once.has(el);
 
 const over = (el) => el?.parentElement ?? el?.getRootNode?.().host;   // from the top of a component on to its host
 /** Is el (inside) something a person writes in? A plain contenteditable="false" is an island in the text around it, so the search goes on. */
@@ -292,6 +297,11 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
   poll = win.setInterval(checkRoute, 500);                       // frameworks that kept the original history methods
   lastKey = key();
 
+  const changed = win.MutationObserver && new win.MutationObserver((list) => {     // told right after the change, whatever made it: a click, a key, a script
+    for (const m of list) if (m.target.localName !== "form" && WAS_PRIVATE.test(m.oldValue)) once.add(m.target);
+  });
+  changed?.observe(doc, { subtree: true, attributeFilter: ["type", "autocomplete"], attributeOldValue: true });
+
   const moveType = "PointerEvent" in win ? "pointermove" : "mousemove";
   return {
     now: () => win.performance?.now?.() ?? Date.now(),
@@ -344,6 +354,7 @@ export function createPage(win = (typeof window !== "undefined" ? window : null)
       win.removeEventListener("popstate", checkRoute);
       win.clearInterval(poll);
       io?.disconnect();
+      changed?.disconnect();
       watched.clear();
       routeFns.clear();
     },

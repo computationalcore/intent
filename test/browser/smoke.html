@@ -44,6 +44,10 @@
   <label>Nickname <input id="nick"></label>
   <label data-signal-value>Search <input type="search" id="find"></label>
   <label data-signal-value>Pin <input type="password" id="pw2"></label>
+  <label data-signal-value>Paid with <input id="cc2" autocomplete="Billing CC-Number"></label>
+  <label>Card month <select id="ccm" autocomplete="billing cc-exp-month"><option>01<option>04</select></label>
+  <label data-signal-value>Secret one <input type="password" id="pw3"></label><button id="eye3">Show one</button>
+  <label>Secret two <input type="password" id="pw4"></label><button id="eye4">Show two</button>
   <div contenteditable="true"><label id="todo"><input type="checkbox" contenteditable="false"> call the zebra clinic</label> <a href="#z" id="pasted" aria-label="zebra link" title="zebra">zebra</a></div>
   <div role="textbox" contenteditable="false" id="locked">zebra read only</div>
   <label for="who" data-signal-ignore>Dr. Zebra</label><input type="checkbox" id="who">
@@ -65,6 +69,9 @@
   const paint = () => { document.getElementById("out").textContent = ip.prompt(); };
   window.__log = [];                                   // every point as it was recorded, before the packet cap
   ip.on("point", (p) => { paint(); window.__log.push([p.kind, p.label, p.context ?? null]); });
+  window.__cues = [];
+  ip.on("cue", (c) => window.__cues.push(c));
+  for (const n of [3, 4]) document.getElementById("eye" + n).onclick = () => { document.getElementById("pw" + n).type = "text"; };
   const go = (id, target, path) => document.getElementById(id).addEventListener("click", (e) => {
     e.preventDefault();
     history.pushState({}, "", path);

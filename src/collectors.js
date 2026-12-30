@@ -127,6 +127,7 @@ export function createCollectors(core, page, options = {}) {
     if (prev) drop(prev);
     pending.set(c.el, later(() => {
       pending.delete(c.el);
+      if (page.isIgnored(c.el)) return;                      // the page made it private while it waited
       const detail = c.type === "select" ? ph("chose", c)
         : c.type === "radio" ? (c.group ? ph("chose", { value: c.value, label: c.group }) : ph("picked", { label: c.value }))
         : c.type === "checkbox" ? ph(c.value ? "turnedOn" : "turnedOff", c)

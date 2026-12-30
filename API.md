@@ -123,7 +123,7 @@ Put `data-signal="Annual plan"` on a card to name every unnamed thing inside it.
 works the same way: `data-signal` on a map's dots and groups is enough.
 
 **Never read.** `[data-signal-ignore]` subtrees, `type=password`, `type=hidden`,
-`autocomplete="cc-*"`, `name` containing cvv / cvc / ssn / secret. Text field content is
+a field whose `autocomplete` has a `cc-*`, `current-password` or `new-password` among its words (also `billing cc-number`, in any case), `name` containing cardnum / card-num / card_num / cvv / cvc / ssn / secret. Text field content is
 never read: only lengths and key *classes* (printable, Backspace/Delete, undo).
 That holds for text areas, `contenteditable` blocks and ARIA text fields too, also when they are read only: their text
 is never a name or a selection. Inside one, only a `data-signal` names a thing: an `aria-label`, an `alt` or a `title`
@@ -134,7 +134,7 @@ there may have been pasted. That goes for your own buttons there too: "Delete ro
 then: `set Seats to 3`, `set Birthday to 1961-07-09`, `set Search to knee braces`. A field that holds words (a text,
 search, email or URL field, a text area, an ARIA text field) is read when it is committed (Enter, or left), never on each
 key; without the mark it is `filled in Search`, as before. A password, a payment or an ignored field gives no value,
-whatever marks it. Like `data-signal-ignore`, the mark holds through a web component.
+whatever marks it, also a password that its eye button turned into text, or a card field whose `autocomplete` was taken away later. Like `data-signal-ignore`, the mark holds through a web component.
 `<label data-signal-value>Seats <input type="number"></label>`
 
 Of a web component only the component itself is seen (its name, a click on it), never what is typed in it. Put
@@ -152,6 +152,8 @@ page puts in the slot. Nothing inside a frame is read.
   `visit(label)` adds a name, the address is still told
 - the `id` of an ignored heading, when the address names it before the heading is on the page: give it an `id` that says
   nothing
+- a password that was shown before `intent()` ran, or by putting another element in its place: keep `current-password`,
+  `new-password` or `data-signal-ignore` on what stays
 - a page that is one large editor (`document.designMode = "on"`)
 - the person's folders in the address of a desktop app with a scheme of its own (`my-app://c:/Users/maria/…`)
 

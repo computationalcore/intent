@@ -49,8 +49,8 @@ const text = (v) => new Text(v);
 const h = (tag, attrs, ...children) => new El(tag, attrs, children.flat());
 const doc = (root) => ({ getElementById: (id) => root.querySelectorAll("[id]").find((e) => e.getAttribute("id") === id) || null });
 
-/* selector matching: tag, #id, .class, [attr], [attr=v], [attr^=v], [attr*=v], [attr$=v], " i", descendant combinator */
-const COMPOUND = /([a-zA-Z][\w-]*)|\.([\w-]+)|#([\w-]+)|\[([\w:-]+)(?:([%^$*]?=)"?([^"\]]*?)"?( i)?)?\]/g;
+/* selector matching: tag, #id, .class, [attr], [attr=v], [attr^=v], [attr*=v], [attr$=v], [attr~=v], " i", :not(tag), \\a and \\9 in a value, descendant combinator */
+const COMPOUND = /([a-zA-Z][\w-]*)|\.([\w-]+)|#([\w-]+)|\[([\w:-]+)(?:([%^$*~]?=)"?([^"\]]*?)"?( i)?)?\]|:not\((\w+)\)/g;
 function compound(el, s) {
   COMPOUND.lastIndex = 0;
   let m, end = 0;
@@ -60,13 +60,14 @@ function compound(el, s) {
     if (m[1]) { if (el.tagName !== m[1].toUpperCase()) return false; }
     else if (m[2]) { if (!String(el.attrs.class || "").split(/\s+/).includes(m[2])) return false; }
     else if (m[3]) { if (el.attrs.id !== m[3]) return false; }
+    else if (m[8]) { if (el.tagName === m[8].toUpperCase()) return false; }
     else {
       const [, , , , name, op, val, flag] = m;
       if (!Object.prototype.hasOwnProperty.call(el.attrs, name)) return false;
       if (!op) continue;
-      let a = String(el.attrs[name]), v = val ?? "";
+      let a = String(el.attrs[name]), v = (val ?? "").replace(/\\([a9]) /g, (_, c) => (c === "a" ? "\n" : "\t"));
       if (flag) { a = a.toLowerCase(); v = v.toLowerCase(); }
-      if ((op === "=" && a !== v) || (op === "^=" && !a.startsWith(v)) || (op === "*=" && !a.includes(v)) || (op === "$=" && !a.endsWith(v))) return false;
+      if ((op === "=" && a !== v) || (op === "^=" && !a.startsWith(v)) || (op === "*=" && !a.includes(v)) || (op === "$=" && !a.endsWith(v)) || (op === "~=" && !a.split(/\s+/).includes(v))) return false;
     }
   }
   return true;
@@ -652,4 +653,63 @@ test("private text: a web component is no way around an ignored part or an edito
   assert.equal(inEditor(inside(note, text("4711"))), true);
   assert.equal(pick(inside(note, text("4711"))), null);
   assert.equal(pick(inside(plain, text("4711"))).text, "4711");
+});
+
+const CARD = ["cc-name", "cc-given-name", "cc-additional-name", "cc-family-name", "cc-number", "cc-exp", "cc-exp-month", "cc-exp-year", "cc-csc", "cc-type"];
+
+test("payment and password fields: every word of autocomplete counts, in any case, also under data-signal-value", () => {
+  const X = "4711";
+  for (const word of [...CARD, "current-password", "new-password"]) for (const autocomplete of [word, word.toUpperCase(), "billing " + word, "section-a shipping " + word, "username " + word + " webauthn", "section-b\n" + word, "section-b\t" + word]) {
+    for (const tag of ["input", "textarea"]) {
+      const field = h("label", { "data-signal-value": "" }, h(tag, { type: "text", value: X, autocomplete })).querySelector(tag);
+      assert.equal(isIgnored(field), true, autocomplete);
+      assert.equal(controlOf(field).value, null, autocomplete);
+    }
+    assert.equal(isIgnored(h("select", { autocomplete }, h("option", {}, text(X))).childNodes[0]), true, "and what is in it: " + autocomplete);
+  }
+  for (const autocomplete of ["on", "off", "email", "billing postal-code", "username webauthn", "country", "section-account email", "section-passwordreset email", "section-acc-home shipping street-address", "section-new-password-page email"]) {
+    assert.equal(controlOf(h("input", { type: "text", value: X, autocomplete, "data-signal-value": "" })).value, X, autocomplete);
+  }
+});
+
+test("payment and password fields: a name that says card number is enough, card alone is not", () => {
+  const value = (name) => controlOf(h("input", { type: "text", value: "4711", name, "data-signal-value": "" })).value;
+  for (const name of ["cardnumber", "cardNumber", "card-number", "payment[card_number]", "CardNum"]) assert.equal(value(name), null, name);
+  for (const name of ["card", "postcard", "cardholder", "business_card_color", "number"]) assert.equal(value(name), "4711", name);
+});
+
+test("payment and password fields: a hint on the form hides the fields that have one, not the rest of the form", () => {
+  const form = h("form", { autocomplete: "new-password" }, h("select", { name: "country" }), h("button", {}, text("Help")), h("input", { type: "password" }), h("input", { autocomplete: "cc-number" }));
+  assert.deepEqual(form.childNodes.map(isIgnored), [false, false, true, true]);
+  assert.equal(isIgnored(h("form", { autocomplete: "cc-number" }, h("input", {})).childNodes[0]), true, "a card word on the form still covers all of it, as before");
+});
+
+test("payment and password fields: what was private once stays private, whatever changed it", () => {
+  const { win, doc } = fakeWindowDoc();
+  let told, on = false;
+  win.MutationObserver = class { constructor(fn) { told = fn; } observe(root, o) { on = root === doc && o.subtree && o.attributeOldValue && o.attributeFilter.join() === "type,autocomplete"; } disconnect() { on = false; } };
+  const page = createPage(win, doc);
+  assert.equal(on, true);
+  const change = (from, name, now) => { const el = h("input", { type: "text", value: "4711", "data-signal-value": "", ...now }); told([{ target: el, attributeName: name, oldValue: from }]); return el; };
+  for (const [from, name] of [["password", "type"], ["PASSWORD", "type"], ["billing CC-Number", "autocomplete"], ["current-password webauthn", "autocomplete"], ["section-b\nnew-password", "autocomplete"]]) {
+    const field = change(from, name);
+    assert.deepEqual([isIgnored(field), controlOf(field).value], [true, null], from);
+  }
+  for (const [from, name] of [["text", "type"], [null, "type"], ["section-passwordreset email", "autocomplete"], ["section-acc-home street-address", "autocomplete"]]) {
+    assert.equal(controlOf(change(from, name)).value, "4711", String(from));
+  }
+  const form = h("form", { autocomplete: "off" }), first = h("input", { type: "text" }), second = h("input", { type: "text", autocomplete: "off" });
+  form.localName = "form";
+  told([{ target: first, attributeName: "type", oldValue: "email" }, { target: form, attributeName: "autocomplete", oldValue: "new-password" }, { target: second, attributeName: "autocomplete", oldValue: "cc-number" }]);
+  assert.deepEqual([form, first, second].map(isIgnored), [false, false, true], "each change of a batch, and never the form");
+  page.destroy();
+  assert.equal(on, false);
+});
+
+test("ignored: an element may call anything of its own `matches`", () => {
+  const box = h("div", { "data-signal-ignore": "" }, h("p", {}));
+  const p = box.childNodes[0];
+  p.closest = () => box;
+  box.matches = [];
+  assert.deepEqual([p, box].map(isIgnored), [true, true]);
 });

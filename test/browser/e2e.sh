@@ -209,6 +209,21 @@ A "$(TRUE "$(ev <<< '(() => window.__log.filter((x) => x[0]==="changed" && x[1]=
 ab keyboard type "zebra 4711" >/dev/null; ab press Enter >/dev/null; ab click "#find" >/dev/null; ab wait 450 >/dev/null
 A "$(TRUE "$(ev <<< '(() => !/4711/.test(JSON.stringify([window.__log, ip.packet(), ip.narrative()])) && !window.__log.some((x) => x[1]==="Pin"))()' | tail -1)")" "data-signal-value: a password under the same mark gives nothing"
 
+# 13f. a card field with two words in its autocomplete; a password whose eye button is pressed before anything is typed
+ab scrollintoview "#cc2" >/dev/null; ab click "#cc2" >/dev/null; ab keyboard type "zebra 4242" >/dev/null; ab press Enter >/dev/null
+ab select "#ccm" 04 >/dev/null; ab wait 450 >/dev/null
+A "$(TRUE "$(ev <<< '(() => document.getElementById("cc2").value === "zebra 4242" && document.getElementById("ccm").value === "04" && !/4242|chose 04/.test(ip.narrative()) && !window.__log.some((x) => /Paid with|Card month/.test(x[1])))()' | tail -1)")" "payment: 'billing cc-number' and 'billing cc-exp-month' give nothing, not even their names"
+masked=$(ev <<< '(() => ["pw3", "pw4"].every((id) => document.getElementById(id).type === "password" && !document.getElementById(id).value))()' | tail -1)
+ab click "#eye3" >/dev/null; ab click "#pw3" >/dev/null; ab keyboard type "quagga 5151" >/dev/null; ab press Enter >/dev/null
+ab focus "#eye4" >/dev/null; ab press Enter >/dev/null                                             # the other one by keyboard
+ev <<< '(() => { const s = ip.stats(); window.__before = [s.key, s.delete, window.__cues.length]; })()' >/dev/null
+ab click "#pw4" >/dev/null; ab keyboard type "quagga 6161" >/dev/null; for i in 1 2 3; do ab press Backspace >/dev/null; done; ab wait 2400 >/dev/null; ab press Enter >/dev/null
+ab click "#find" >/dev/null; ab wait 450 >/dev/null
+A "$(TRUE "$masked")" "shown password: both were masked and empty"
+A "$(TRUE "$(ev <<< '(() => { const a = document.getElementById("pw3"), b = document.getElementById("pw4"); return a.type === "text" && a.value === "quagga 5151" && b.type === "text" && b.value === "quagga 6" && document.activeElement.id === "find"; })()' | tail -1)")" "shown password: both are shown, typed in and left"
+A "$(TRUE "$(ev <<< '(() => !/quagga|5151/.test(JSON.stringify([ip.packet(), ip.narrative()])) && !window.__log.some((x) => /Secret/.test(x[1])))()' | tail -1)")" "shown password: no value and no name, with and without data-signal-value"
+A "$(TRUE "$(ev <<< '(() => { const s = ip.stats(); return JSON.stringify([s.key, s.delete, window.__cues.length]) === JSON.stringify(window.__before); })()' | tail -1)")" "shown password: no key, no deletion and no pause is counted"
+
 # 14. destroy: collectors off, state cleared, history methods restored
 r=$(ev <<'JS'
 (() => { const before = history.pushState; ip.destroy(); const after = history.pushState; return JSON.stringify([!ip.collecting, ip.packet().points.length === 0, after !== before, String(after).includes("native code")]); })()

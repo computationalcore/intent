@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **a payment field keeps its value also when `autocomplete` says more than one word.** `billing cc-number`, `section-a
+  shipping cc-exp` and `CC-Number` were read as plain fields: under `data-signal-value` the card number was told, and a
+  list with `billing cc-exp-month` told its choice without any mark ("chose 04 in Month"). Now every word counts, in any case.
+- **a password shown as text is still a password.** A field that was `type="password"` stays private after its eye button
+  turned it into text, before or after somebody typed in it. So does a field with `current-password` or `new-password` in its
+  `autocomplete`, whatever its `type`, and one that loses such a hint or a card's later.
+- a field with `cardnumber`, `card-number` or `card_number` in its `name` is a payment field too, also without `autocomplete`.
+- a choice that waits to settle is not told when its field is private by then.
+
 ## 0.5.1 (2026-12-26)
 
 One change, on his word ("any non-password field can opt in"): **any field can give its value under `data-signal-value`**,
