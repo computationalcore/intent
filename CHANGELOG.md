@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 (2026-12-30)
+
+A privacy fix from [PR #4](https://github.com/jbvsmo/intent/pull/4) by @computationalcore: a card number and a shown
+password stay private, however the field announces it, and also once it stops to.
 
 - **a payment field keeps its value also when `autocomplete` says more than one word.** `billing cc-number`, `section-a
   shipping cc-exp` and `CC-Number` were read as plain fields: under `data-signal-value` the card number was told, and a
