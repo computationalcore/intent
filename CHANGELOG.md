@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **with little room, `prompt()` keeps the later of two equal points,** and never a change without the one that undid it.
+  On, then off, could be told as "turned Auto-renew on". With enough room nothing changes.
+- **what the person said (`stated`) stays in `prompt()` before anything they did.** A change that a pattern rests on could
+  take its place.
+- **a full packet keeps the last state of a switch.** On, off, on, then off again could leave only "turned Auto-renew on".
+- **"after changing something there" is said only when something was changed**: a choice, or a field filled in. After a
+  click, a selection or an erased draft it is "went back to Plan after doing something there". The new wording is
+  `phrases.reconsideringDid`. Only what was done on that view, and before they came back, counts.
+- the points behind that shape (`support`, `evidence`, and the points marked with it) are the visits and the last two things
+  done there. When neither is a change, and there was one, it takes the place of the first of the two.
+- **undo never brings back what was already too old.** Taking back the second of two clicks left the first in the story,
+  also when it was older than the window, and at the place of the second. A repeated point that the packet's cap had
+  dropped lost every occurrence at once. It loses the latest now, like any other. A suggestion still on the table follows.
+- **a draft erased in a field with a long name (over 48 letters) is counted as one**, no longer as a form left unfinished.
+
 ## 0.5.2 (2026-12-30)
 
 A privacy fix from [PR #4](https://github.com/jbvsmo/intent/pull/4) by @computationalcore: a card number and a shown

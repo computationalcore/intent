@@ -14,7 +14,7 @@
  * public point objects carry no timestamps, durations, counts or sequence info.
  */
 
-import { createPatterns, PATTERN_KINDS } from "./patterns.js";
+import { createPatterns, PATTERN_KINDS, listJoin } from "./patterns.js";
 
 export const VERSION = 1;
 
@@ -84,6 +84,7 @@ export const PHRASES = Object.freeze({
   times: "{n} times",
   reconsidering: "went back to {label}{times}",
   reconsideringActed: "went back to {label} after changing something there",
+  reconsideringDid: "went back to {label} after doing something there",       // a click, a selection: whether that changed anything, nobody can tell
   loop: "were going in circles between {list}",
   deadEnd: "opened {label} but left right away",
   rereading: "read {label} more than once",
@@ -115,10 +116,8 @@ export const DEFAULTS = Object.freeze({
 });
 const norm = (s) => String(s ?? "").replace(/[\u200b-\u200f\ufeff]/g, "").replace(/\s+/g, " ").trim();
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
-/** A list in words: "A", "A and B", "A, B and C". */
-const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
-  : items.length === 2 ? items[0] + " " + and + " " + items[1]
-  : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
+/** Two changes of one thing: only the later one still holds. */
+const sameThing = (a, b) => a.kind === "changed" && b.kind === "changed" && a.label === b.label && (a.context || "") === (b.context || "");
 
 /**
  * What a model (or any decider) may hand back: { id, label, basedOn?, reading?, ... }.
@@ -213,18 +212,19 @@ export function createCore(options = {}) {
     if (!label) return null;                                  // an unnamed target carries no meaning: dropped
     const context = clip(norm(fields.context), o.maxLabel) || undefined;
     const detail = fields.detail ? clip(norm(fields.detail), o.maxLabel * 2) : undefined;
+    const erased = kind === "edited" && norm(fields.detail) === norm(phrase("erasedDraft", { label: norm(fields.label) }));    // told apart before the names are cut
     const t = now();
     const hit = pts.find((p) => p.kind === kind && p.label === label &&
       (p.context || "") === (context || "") && (p.detail || "") === (detail || ""));
     if (kind === "navigated" || kind === "revisited") lastView = { label, context };
-    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, at: t }); return pub(hit); }
+    if (hit) { hit.at = t; hit.count++; pts.splice(pts.indexOf(hit), 1); pts.push(hit); shapes.note({ ...hit, erased }); return pub(hit); }
     const p = { id: "p" + (++seq), kind, label, context, detail, at: t, count: 1 };
     pts.push(p);
-    shapes.note({ ...p });
+    shapes.note({ ...p, erased });
     while (pts.length > o.maxPoints) {                       // full: drop the least telling point
       let worst = 0;
       for (let i = 1; i < pts.length; i++) if (lower(pts[i], pts[worst])) worst = i;
-      pts.splice(worst, 1);
+      pts.splice(pts.findIndex((q, i) => i === worst || sameThing(q, pts[worst])), 1);      // never the state that holds now while an older one stays
     }
     emit("point", pub(p));
     return pub(p);
@@ -345,7 +345,7 @@ export function createCore(options = {}) {
     const fixed = tail.length + (answerText ? 1 + answerText.length : 0);
     // candidates, most telling first; a section re-read earns its place only when a shape rests on it
     // the packet's order is chronological; its index is the clock here (public points carry no time)
-    const telling = (p, idx) => [0, weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];
+    const telling = (p, idx) => [0, p.kind === "stated" ? 99 : weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];   // their own words come first, whatever a shape rests on
     const pointItems = pts.map((p, idx) => ({ p, text: clause(p), w: telling(p, idx) })).filter((i) => i.w[0] >= 0 && !sectionReread(i.p, pts));   // a re-read is told by its shape, never as a bare point
     const shapeItems = pats.map((x) => ({ x, text: x.text, w: x.support.length })).sort((a, b) => b.w - a.w);
     const used = new Set();
@@ -358,10 +358,16 @@ export function createCore(options = {}) {
       if (answerText) parts.push(answerText);
       return parts.join(" ") + tail;
     };
-    // fill the budget from the most telling down: shapes and points interleave by worth
-    const queue = pointItems.map((i) => ({ i, worth: i.w[1] })).concat(shapeItems.map((i) => ({ i, worth: 3 + i.w / 2 }))).sort((a, b) => b.worth - a.worth);
-    used.clear();
-    for (const { i } of queue) { used.add(i); if (render().length > maxChars) used.delete(i); }
+    // a later change of the same thing: the earlier one is never told without it ("turned it on", when it is off by now)
+    const undoes = (a, b) => sameThing(a.p, b.p) && a.w[2] > b.w[2];
+    // fill the budget from the most telling down: shapes and points interleave by worth, the later point first
+    const queue = pointItems.map((i) => ({ i, worth: Math.max(...pointItems.filter((j) => j === i || undoes(i, j)).map((j) => j.w[1])), at: i.w[2] }))
+      .concat(shapeItems.map((i) => ({ i, worth: 3 + i.w / 2, at: -1 }))).sort((a, b) => b.worth - a.worth || b.at - a.at);
+    for (const { i } of queue) {
+      if (i.p && pointItems.some((j) => undoes(j, i) && !used.has(j))) continue;
+      used.add(i);
+      if (render().length > maxChars) used.delete(i);
+    }
     if (!used.size && queue.length) used.add(queue[0].i);                 // one thing, clipped, rather than nothing
     const out = render();
     return out.length > maxChars ? clip(out, maxChars) : out;
@@ -432,24 +438,23 @@ export function createCore(options = {}) {
   const accept = (ref) => resolve(ref, "accepted");
 
   /** A suggestion still on the table loses what was taken back; one already answered keeps the trail it was answered on. */
-  function dropFromLive(out, remains = false) {
+  function dropFromLive(out, inOrder) {
     for (const [id, used] of snapshots) {
       const s = suggestions.get(id);
       if (!s || s.outcome) continue;
       const i = used.findIndex((q) => q.id === out.id);
       if (i < 0) continue;
-      if (remains) used[i] = { ...out };
-      else { used.splice(i, 1); s.basedOn = s.basedOn.filter((k) => k !== out.id); }
+      if (inOrder) used.sort(inOrder); else used.splice(i, 1);
+      s.basedOn = used.map((q) => q.id);
     }
   }
 
   /** Take a point back: the user undid it (unpinned a city, unticked a box).
    *  Accepts a point id, or a kind with the same fields it was recorded with.
    *  Without the detail, the latest one that fits.
-   *  A point recorded several times loses one; it is gone when the last one is taken back. */
+   *  A point recorded several times loses the latest; it is gone when none is left in the window. */
   function retract(ref, fields = {}) {
     expire();
-    let p = null;
     if (typeof ref === "object" && ref) ref = ref.id;
     const byId = !Object.keys(fields).length && typeof ref === "string" && /^p\d+$/.test(ref);
     if (!byId) {                                            // by its words: the latest that fits, wherever it is still held
@@ -457,21 +462,15 @@ export function createCore(options = {}) {
       const fits = (q) => q.kind === ref && q.label === label && (q.context || "") === context && (!detail || q.detail === detail);
       ref = (shapes.lastMatching(fits) || pts.filter(fits).pop())?.id;
     }
-    p = pts.find((q) => q.id === ref) || null;
-    if (!p) {                                               // a point the packet's cap evicted but a shape still rests on
-      const o2 = shapes.last(String(ref));
-      if (!o2) return null;
-      shapes.forget(o2.id);
-      const out = { id: o2.id, kind: o2.kind, label: o2.label, ...(o2.context ? { context: o2.context } : {}), ...(o2.detail ? { detail: o2.detail } : {}) };
-      dropFromLive(out);
-      emit("retract", out);
-      return out;
-    }
+    const held = pts.find((q) => q.id === ref), p = held || shapes.last(String(ref));     // or one the packet's cap evicted, still in the story
     if (!p) return null;
-    const out = pub(p), remains = p.count > 1;
-    if (remains) p.count--; else pts.splice(pts.indexOf(p), 1);
-    shapes.forget(p.id, remains);
-    dropFromLive(out, remains);
+    const out = pub(p);
+    shapes.forget(p.id, true);
+    const left = shapes.last(p.id);                         // the time before that, if it is still in the story
+    const ids = shapes.log().map((q) => q.id), inOrder = (a, b) => ids.lastIndexOf(a.id) - ids.lastIndexOf(b.id);
+    if (held) { if (left) { held.at = left.at; held.count = ids.filter((id) => id === p.id).length; } else pts.splice(pts.indexOf(held), 1); }
+    pts.sort(inOrder);                                      // it stands where it was done then
+    dropFromLive(out, left && inOrder);
     emit("retract", out);
     return out;
   }

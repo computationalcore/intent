@@ -14,6 +14,7 @@
  * Words (overridable through `phrases` like every wording):
  *   reconsidering      went back to {label}{ times}
  *   reconsideringActed went back to {label} after changing something there
+ *   reconsideringDid   went back to {label} after doing something there
  *   loop               were going in circles between {list}
  *   deadEnd            opened {label} but left right away
  *   rereading          read {label} more than once
@@ -24,18 +25,24 @@
 
 export const PATTERN_KINDS = Object.freeze(["reconsidering", "loop", "dead-end", "rereading", "weighing", "drafts"]);
 
-/** Kinds that change something in the product (as opposed to reading or resting on it). */
+/** Kinds that do something in the product (as opposed to reading or resting on it). Only two of them are known to change something: what a button did, nobody can tell. */
 const ACTED = new Set(["changed", "selected", "filled", "clicked", "edited", "stated"]);
+const changes = (q) => q.kind === "changed" || q.kind === "filled";
 
 export const DEFAULTS = Object.freeze({
   quickMs: 1500,        // a view left sooner than this, without doing anything there, was a wrong turn
   maxLog: 240,          // occurrences kept (the packet caps points; shapes need the whole recent story)
 });
 
+/** A list in words: "A", "A and B", "A, B and C". */
+export const listJoin = (items, and) => items.length < 2 ? (items[0] ?? "")
+  : items.length === 2 ? items[0] + " " + and + " " + items[1]
+  : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
+
 export function createPatterns(options = {}) {
   const o = { ...DEFAULTS, ...options };
   const phrase = options.phrase;                       // (name, fields) => string, from the core's wording table
-  let log = [];                                        // { id, kind, label, context, detail, at, view, isView }
+  let log = [];                                        // { id, kind, label, context, detail, erased, at, view, isView }
   let curView = null;
 
   const isViewKind = (kind) => kind === "navigated" || kind === "revisited";
@@ -43,8 +50,8 @@ export function createPatterns(options = {}) {
   /** Another occurrence of a point. Views set the current view; everything else is attributed to it. */
   function note(p) {
     const isView = p.kind === "navigated" || p.kind === "revisited";
-    if (isView) curView = p.label;
-    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, at: p.at, view: isView ? p.label : curView, isView });
+    if (isView) curView = byPlace(p);
+    log.push({ id: p.id, kind: p.kind, label: p.label, context: p.context || null, detail: p.detail || null, erased: !!p.erased, at: p.at, view: curView, isView });
     if (log.length > o.maxLog) log.splice(0, log.length - o.maxLog);
   }
   /** Take occurrences back (an undone action, a "not on purpose"): all, or just the latest one. */
@@ -56,9 +63,6 @@ export function createPatterns(options = {}) {
   function expire(cutoff) { log = log.filter((q) => q.at >= cutoff); }
   function clear() { log = []; curView = null; }
 
-  const list = (items, and) => items.length < 2 ? (items[0] ?? "")
-    : items.length === 2 ? items[0] + " " + and + " " + items[1]
-    : items.slice(0, -1).join(", ") + " " + and + " " + items[items.length - 1];
   const times = (n) => (n >= 2 ? " " + phrase("times", { n }) : "");
   const groups = (pred, key = (q) => q.kind + "\u0000" + q.label + "\u0000" + (q.context || "")) => {
     const out = new Map();
@@ -77,20 +81,22 @@ export function createPatterns(options = {}) {
     const and = phrase("and");
     const views = groups((q) => q.isView, byPlace);           // a view is a place: navigated and revisited count together           // a view is a place: navigated and revisited count together
 
-    // going back to a view: twice or more, or once after changing something there
+    // going back to a view: twice or more, or once after doing something there
     for (const occ of views) {
       const first = occ[0], last = occ[occ.length - 1], returns = occ.length - 1;
-      const acted = log.filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.label && q.at >= first.at && q.at <= last.at).slice(-2);   // the visits and the latest things done there: that is what the shape rests on
-      if (returns < 1 || (returns < 3 && !acted.length)) continue;   // without a change there, only a real pace of returning counts
+      const did = log.slice(log.indexOf(first), log.indexOf(last)).filter((q) => !q.isView && ACTED.has(q.kind) && q.view === first.view), change = did.filter(changes).pop();
+      const acted = did.slice(-2);   // the visits and the latest things done there: that is what the shape rests on
+      if (change && !acted.includes(change)) acted[0] = change;     // what the words claim is in the evidence
+      if (returns < 1 || (returns < 3 && !acted.length)) continue;   // without anything done there, only a real pace of returning counts
       const text = returns >= 2 ? phrase("reconsidering", { label: first.label, times: times(returns) })
-        : phrase("reconsideringActed", { label: first.label });
+        : phrase(change ? "reconsideringActed" : "reconsideringDid", { label: first.label });
       out.push({ kind: "reconsidering", label: first.label, context: first.context, text, support: [...new Set([...occ, ...acted].sort((a, b) => log.indexOf(a) - log.indexOf(b)).map((q) => q.id))], strength: occ.length + acted.length });
     }
 
     // three or more views, each seen at least twice
     const circling = views.filter((occ) => occ.length >= 2);
     if (circling.length >= 3 && circling.reduce((n, occ) => n + occ.length, 0) >= 9) {   // three views, and real ground covered
-      out.push({ kind: "loop", text: phrase("loop", { list: list(circling.map((occ) => occ[0].label), and) }), support: [...new Set(circling.flat().map((q) => q.id))], strength: circling.reduce((n, occ) => n + occ.length, 0) });
+      out.push({ kind: "loop", text: phrase("loop", { list: listJoin(circling.map((occ) => occ[0].label), and) }), support: [...new Set(circling.flat().map((q) => q.id))], strength: circling.reduce((n, occ) => n + occ.length, 0) });
     }
 
     // a view opened for the first time and left at once, without doing anything there
@@ -122,11 +128,11 @@ export function createPatterns(options = {}) {
       const group = occ[0].context, names = [...new Set(occ.map((q) => q.label))];
       const among = (r) => names.includes(r.label) || r.label === group || r.detail === phrase("chose", { value: r.label, label: group });   // one of them, or another of the same group: never an unrelated switch
       const after = log.filter((r) => r.kind === "changed" && r.at > occ[occ.length - 1].at), chosen = after.find(among);
-      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: list(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
+      out.push({ kind: "weighing", context: occ[0].context, text: phrase(chosen ? "weighingChosen" : after.length ? "weighingOther" : "weighing", { list: listJoin(names, and) }), support: [...new Set([...occ, ...(chosen ? [chosen] : [])].map((q) => q.id))], strength: occ.length + (chosen ? 1 : 0) });
     }
 
     // drafts erased in the same field, more than once
-    for (const occ of groups((q) => q.kind === "edited" && q.detail === phrase("erasedDraft", { label: q.label }))) {
+    for (const occ of groups((q) => q.erased)) {
       if (occ.length < 2) continue;
       out.push({ kind: "drafts", label: occ[0].label, text: phrase("drafts", { n: occ.length, label: occ[0].label }), support: [...new Set(occ.map((q) => q.id))], strength: occ.length });
     }
@@ -148,8 +154,8 @@ export function createPatterns(options = {}) {
       clicks: n((q) => q.kind === "clicked"),
       selections: n((q) => q.kind === "selected"),
       filled: n((q) => q.kind === "filled"),
-      draftsErased: n((q) => q.kind === "edited" && q.detail === phrase("erasedDraft", { label: q.label })),
-      formsAbandoned: n((q) => q.kind === "edited" && q.detail !== phrase("erasedDraft", { label: q.label })),
+      draftsErased: n((q) => q.erased),
+      formsAbandoned: n((q) => q.kind === "edited" && !q.erased),
       hoverRests: n((q) => q.kind === "considered"),
       stated: n((q) => q.kind === "stated"),
       cues: { ...cues },

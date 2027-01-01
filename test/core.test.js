@@ -455,3 +455,90 @@ test("not on purpose: by id or by handle, all of a repeated action goes, and onl
     assert.equal(core.explain(other), "How this was picked: you clicked Invoices.");
   }
 });
+
+test("prompt: with little room the later of two equal points stays, and a change is never told without the one that undid it", () => {
+  const { core } = setup({ budgetChars: 195 });
+  core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew on" });
+  core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew off" });
+  assert.ok(core.prompt().startsWith("What the user did on this page: turned Auto-renew off. These"), core.prompt());
+  assert.ok(core.narrative().includes("turned Auto-renew on; turned Auto-renew off"), "with room, both");
+
+  const alone = core.narrative().length - "turned Auto-renew on; ".length;
+  for (let budgetChars = 150; budgetChars < 420; budgetChars++) {       // "on" is part of a shape and shorter, "off" is neither
+    const { core: c } = setup({ budgetChars });
+    c.record("navigated", { label: "Plan" });
+    c.record("changed", { label: "Auto-renew", detail: "turned Auto-renew on" });
+    c.record("navigated", { label: "Billing" });
+    c.record("revisited", { label: "Plan" });
+    c.record("changed", { label: "Auto-renew", detail: "turned Auto-renew off" });
+    const out = c.prompt();
+    assert.ok(out.length <= budgetChars && (!out.includes("Auto-renew on") || out.includes("Auto-renew off")), budgetChars + ": " + out);
+    assert.ok(budgetChars < alone || out.includes("Auto-renew off"), "there is room for it: " + budgetChars + ": " + out);
+  }
+
+  const { core: two } = setup({ budgetChars: 200 });                     // two fields of one name do not wait for each other
+  two.record("changed", { label: "City", context: "From", detail: "set City to Rome" });
+  two.record("changed", { label: "City", context: "To", detail: "set City to " + "Llanfair".repeat(6) });
+  assert.ok(two.prompt().includes("set City to Rome"), two.prompt());
+});
+
+test("prompt: with little room what the person said stays, whatever else was done", () => {
+  for (let budgetChars = 176; budgetChars < 420; budgetChars++) {
+    const { core } = setup({ budgetChars });
+    core.record("stated", { label: "A" });
+    core.record("navigated", { label: "Plan" });
+    core.record("changed", { label: "X", detail: "turned X on" });
+    for (let i = 0; i < 5; i++) { core.record("navigated", { label: "Billing" }); core.record("revisited", { label: "Plan" }); }
+    assert.ok(core.prompt().includes("said “A”"), budgetChars + ": " + core.prompt());
+  }
+  const { core } = setup({ budgetChars: 220 });
+  core.record("stated", { label: "I want a cheaper plan" });
+  core.record("revisited", { label: "Billing" });
+  core.record("revisited", { label: "Billing" });
+  core.record("selected", { label: "per seat", context: "Billing" });
+  assert.ok(core.prompt().includes("said “I want a cheaper plan”"), core.prompt());
+});
+
+test("packet: a full one keeps the last state of a switch, not an older one", () => {
+  const flip = (core, on) => core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew " + (on ? "on" : "off") });
+  const { core } = setup({ maxPoints: 2 });
+  flip(core, true); flip(core, false); flip(core, true);
+  core.record("selected", { label: "per month" });
+  flip(core, false);
+  assert.deepEqual(core.packet().points.map((p) => p.detail || p.label), ["per month", "turned Auto-renew off"]);
+});
+
+test("retract: what is left of a repeated point is what is still in the window, in its place", () => {
+  const { core, clock } = setup();
+  const click = (label, after) => { clock.t += after * 1000; return core.record("clicked", { label }); };
+  const a = click("A", 0); click("B", 60); click("A", 50); clock.t += 11_000;
+  core.retract("clicked", { label: "A" });                       // the first A is 121 seconds old
+  assert.deepEqual([labels(core), core.features().clicks], [["B"], 1]);
+  assert.equal(core.retract(a.id), null);
+  click("C", 1); click("B", 1); click("C", 1); core.retract("clicked", { label: "B" });
+  assert.deepEqual(labels(core), ["B", "C"], "B is back where it was first done");
+  click("D", 0); click("E", 0); click("D", 0); core.retract("clicked", { label: "D" });
+  assert.deepEqual(labels(core), ["B", "C", "D", "E"], "also when the clock did not move");
+});
+
+test("retract: a repeated point the cap evicted loses one, too", () => {
+  const { core } = setup({ maxPoints: 2 });
+  const a = core.record("considered", { label: "A" });
+  core.record("considered", { label: "A" });
+  const s = core.propose({ id: "s", label: "S", basedOn: [a.id] });
+  core.record("clicked", { label: "B" }); core.record("clicked", { label: "C" });
+  assert.deepEqual(labels(core), ["B", "C"]);
+  core.retract(a.id);
+  assert.deepEqual([core.features().hoverRests, s.basedOn], [1, [a.id]]);
+  core.retract(a.id);
+  assert.deepEqual([core.features().hoverRests, s.basedOn], [0, []]);
+});
+
+test("retract: a suggestion still on the table tells what is left in the order it was done", () => {
+  const { core } = setup();
+  for (const x of ["on", "off", "on"]) core.record("changed", { label: "Auto-renew", detail: "turned Auto-renew " + x });
+  const s = core.propose({ id: "s", label: "S" });
+  core.retract("changed", { label: "Auto-renew" });
+  assert.equal(core.explain(s), "How this was picked: you turned Auto-renew on and turned Auto-renew off.");
+  assert.deepEqual(s.basedOn, ["p1", "p2"]);
+});
