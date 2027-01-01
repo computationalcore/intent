@@ -45,6 +45,7 @@ export const CUES = Object.freeze(["hesitation", "correction", "erased", "backtr
 /** How much each built-in kind is worth when the packet is full or over budget. */
 export const WEIGHT = Object.freeze(Object.fromEntries(Object.entries(KIND_DEFS).map(([k, d]) => [k, d.weight])));
 const LIGHT = 3;        // the heaviest fact a shape's support may push out of a full packet (a navigation, a reading); changes, selections and their words stay
+const THEIR_WORDS = 99; // what the person said is told before anything observed, whatever a shape rests on
 
 const GROUP_PHRASES = Object.fromEntries(Object.entries(KIND_DEFS).filter(([, d]) => d.group).map(([k, d]) => ["group:" + k, d.group]));
 
@@ -345,7 +346,7 @@ export function createCore(options = {}) {
     const fixed = tail.length + (answerText ? 1 + answerText.length : 0);
     // candidates, most telling first; a section re-read earns its place only when a shape rests on it
     // the packet's order is chronological; its index is the clock here (public points carry no time)
-    const telling = (p, idx) => [0, p.kind === "stated" ? 99 : weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];   // their own words come first, whatever a shape rests on
+    const telling = (p, idx) => [0, p.kind === "stated" ? THEIR_WORDS : weightOf(p.kind) + (p.patterns ? 2 : 0) + (p.count > 1 ? 1 : 0), idx];
     const pointItems = pts.map((p, idx) => ({ p, text: clause(p), w: telling(p, idx) })).filter((i) => i.w[0] >= 0 && !sectionReread(i.p, pts));   // a re-read is told by its shape, never as a bare point
     const shapeItems = pats.map((x) => ({ x, text: x.text, w: x.support.length })).sort((a, b) => b.w - a.w);
     const used = new Set();

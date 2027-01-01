@@ -89,7 +89,7 @@ test("choices: an ARIA radio group names its group; a bare radio does not", () =
   page.controls.set(b, ctl(b, { type: "radio", label: "Annual", value: "Annual", context: null }));
   page.change(a); page.advance(300);
   page.change(b); page.advance(300);
-  assert.deepEqual(points(core).slice(1), [["changed", "comfort", null, "chose comfort in budget"], ["changed", "Annual", null, "chose Annual"]]);
+  assert.deepEqual(points(core).slice(1), [["changed", "budget", null, "chose comfort in budget"], ["changed", "Annual", null, "chose Annual"]]);   // the group is the point's name, like a select's: another option is the same thing changed again
 });
 
 test("choices: a select, a checkbox, a radio, a slider and a file input each become one plain sentence", () => {

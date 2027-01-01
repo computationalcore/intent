@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2027-01-01)
+
+The story ends on what is true now: seven fixes from [PR #5](https://github.com/jbvsmo/intent/pull/5) by
+@computationalcore, and one of ours on the same theme. One thing changes for code: a radio's point is named by its group.
 
 - **with little room, `prompt()` keeps the later of two equal points,** and never a change without the one that undid it.
   On, then off, could be told as "turned Auto-renew on". With enough room nothing changes.
@@ -16,6 +19,12 @@
   also when it was older than the window, and at the place of the second. A repeated point that the packet's cap had
   dropped lost every occurrence at once. It loses the latest now, like any other. A suggestion still on the table follows.
 - **a draft erased in a field with a long name (over 48 letters) is counted as one**, no longer as a form left unfinished.
+- **a radio choice is named by its group, like a select's**: "chose Pro in Plan tier" has `label` "Plan tier", not "Pro".
+  Before, Starter and then Pro were two different things to the cap and to `prompt()`, so a full packet could keep "chose
+  Starter" when the person last chose Pro. Another option of the same group is the same thing changed again (the first two
+  rules). Code that reads a radio change's `label` gets the group now, and `retract("changed", …)` for a radio takes it.
+  The clause and the `detail` are the same as before.
+- the README promises under 15 KB minified and gzipped (14 before; this is 14.0).
 
 ## 0.5.2 (2026-12-30)
 

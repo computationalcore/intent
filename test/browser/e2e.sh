@@ -3,12 +3,12 @@
 # labels, choices, selection, reading, routes, typing rhythm, hover, rejection, audit trail.
 #   npm run e2e      (or: bash test/browser/e2e.sh)
 # Needs: agent-browser on PATH + python3. Own session name; a throwaway static server on
-# 127.0.0.1:8765 (test/browser/serve.py: caching off, so a kept browser profile never
+# 127.0.0.1:8765 (PORT= to change; test/browser/serve.py: caching off, so a kept browser profile never
 # reuses a stale module).
 set -u
 cd "$(dirname "$0")/../.."
 S="$(agent-browser session id --scope worktree --prefix ipsmoke)"
-PORT=8765
+PORT="${PORT:-8765}"
 if ss -ltn 2>/dev/null | grep -q ":$PORT "; then
   echo "e2e: port $PORT is already in use (a stale test server?) - refusing to test the wrong tree" >&2
   ss -ltnp 2>/dev/null | grep ":$PORT " >&2

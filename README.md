@@ -116,7 +116,7 @@ Details: [demo/README.md](demo/README.md).
   a settled id can never be proposed again in that tab. Rejections ride along in the
   packet so the model does not offer them twice, including ones the product knows about
   without having proposed anything.
-- **Small.** Under 14 KB minified and gzipped, zero dependencies.
+- **Small.** Under 15 KB minified and gzipped, zero dependencies.
 - **Honest about the device.** `platform` is `desktop`, `touch` or `hybrid` once a pointer
   has shown itself; until then the device's own capability hint, or `unknown`.
 

@@ -1,4 +1,4 @@
-# @jbvsmo/intent — API (v0.5.2)
+# @jbvsmo/intent — API (v0.6.0)
 
 Zero-dependency browser ESM. One instance per tab. Everything stays in memory for the
 life of the tab; `clear()` and `destroy()` are public.
@@ -51,7 +51,7 @@ howPicked.onclick = () => { howPicked.textContent = ip.explain(s); };
 | `reread` | read Refunds again | a section left and read again (weak: weight 1, told in the story only through its shape) |
 | `read` | read Refunds in FAQ | a named `<section>`/`<article>`/`[data-signal-section]` was in view ≥ 1.5 s |
 | `clicked` | clicked Export CSV in Settings | a button, link or named thing was clicked |
-| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time, and the committed value of a text field, only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change` |
+| `changed` | chose Pro in Plan · chose Annual in Billing period · turned Auto-renew off · set Volume to 60 | a select, radio, checkbox, switch, slider, color, file; a number, date or time, and the committed value of a text field, only under `data-signal-value`; ARIA `role="radio"` / `"checkbox"` / `"switch"` / `"slider"` buttons work the same once they dispatch `change`. A radio's point is named by its group (`label` "Billing period"), like a select's; the option is in the clause |
 | `filled` | filled in Question | a text, number, date or time field was committed non-empty (the field's name, never its content; under `data-signal-value` its value is told instead, as `changed`) |
 | `selected` | selected “refund policy” in FAQ | a text selection (≤ 80 chars; skipped for select-all, in an editor, and across an ignored part) |
 | `considered` | looked at Annual plan | the pointer rested ≥ 1.2 s on a named thing (opt-in, mouse/pen only) |
@@ -63,9 +63,11 @@ ones (`maxPoints`), with one rule on top: **what a shape rests on is relevant by
 definition**, so a point a pattern cites comes back into the packet even when the cap had
 evicted it. It makes room only among light facts no shape cites (a navigation, a reading, a
 click); never among changes, selections or the person's own words, whatever the returning
-point weighs. What the cap keeps out is still told in `patterns[].evidence`. `prompt()` drops the least
+point weighs. What the cap keeps out is still told in `patterns[].evidence`. The cap never drops the
+state a switch has now while an older one of the same switch stays. `prompt()` drops the least
 telling items first until it fits `budgetChars` (600 ≈ 150 tokens): light points, then
-shapes by strength, then heavy points; the answers and the framing stay. Points expire
+shapes by strength, then heavy points; the person's own words are kept whatever else goes, and
+a change is never told without the one that undid it; the answers and the framing stay. Points expire
 after `windowMs` (2 min); rejections never do.
 
 **Patterns are shapes, not intents.** They name what the actions *look like*, in neutral

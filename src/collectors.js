@@ -135,7 +135,7 @@ export function createCollectors(core, page, options = {}) {
         : ph("setTo", c);
       if (lastValue.get(c.el) === detail) return;
       lastValue.set(c.el, detail);
-      core.record("changed", { label: c.label, detail });
+      core.record("changed", { label: c.type === "radio" && c.group ? c.group : c.label, detail });   // a radio is named by its group, like a select: another option is the same thing changed again
     }, o.settleMs));
   }
 
